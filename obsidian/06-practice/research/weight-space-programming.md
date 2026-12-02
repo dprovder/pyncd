@@ -68,6 +68,16 @@ Four experiments in `weight_space/` tested section 5. Each has a validator and a
 
 [[2026-12-02 Structured Jacobians of Protected Behaviour]] computes the null space of protected behaviour for a slot from the activation and the downstream map, and agrees with the explicit Jacobian to 3.1e-10 or better on five slots. At sizes 48, 192 and 24 the factored form holds 36,864 numbers against 10.6 million and takes 3 ms against about 5 s. Most of the first-order null space of `W^{Q}` is an exact invariance, because a softmax is unchanged when a constant is added to every score of one query.
 
+## 7. The four experiments that followed
+
+[[2026-12-02 Joint Degree of Several Slots]] labels a wire by its degree in each slot of a set. The chain `W2 W1 x`, the residual block and attention in `{W^{V}, W^{O}}` are bilinear, the scores are bilinear in `{W^{Q}, W^{K}}`, and the outputs after a softmax or a ReLU are nonlinear. A fit along random directions confirms every degree to about 2e-16. A chain of Linears with nothing between them is affine in the product of its weights, which pyncd writes as one contraction.
+
+[[2026-12-02 Deriving Parameter Symmetries]] derives the exact symmetries of a parametrised model from one invariance rule per operator, and every derived symmetry keeps the output to 7e-15 at large magnitude. Attention gives a permutation of heads and two separate GL(k) groups per head, one between `W^{Q}` and `W^{K}` and one between `W^{V}` and `W^{O}`, although all four weights carry one `k` axis object. The invariance of `W^{Q}` found at given inputs in the Jacobian experiment has no parametric counterpart, and its dimension falls to 0 over eight sequences. The group of a composite does not follow from the groups of its parts taken one at a time.
+
+[[2026-12-02 Constrained Edits without the Jacobian]] compares the solver built from the derived factors with LSQR on Jacobian–vector products and with the explicit Jacobian. Where the downstream map is the identity, at `W2` and `W^{O}`, the structured solver is 10 to 240 times faster than LSQR. At `W^{V}` from |m| = 128 and in the Gauss–Newton loop on `W1` it is slower, because the downstream map is formed and factorised densely. LSQR does not converge on `W^{V}` with Gaussian weights, where the structured solver reaches 1e-12.
+
+[[2026-12-02 Composing Edit Solvers]] adds a check that decides from the keys whether a closed-form edit exists, and a planner that edits an upstream slot along the directions orthogonal to its protected activations before a closed-form correction at the output slot. The planner meets the targets to 1.4e-11 or better with protected drift under 2e-15 on four of five tasks. It stalls when the target needs inactive ReLU units to switch on, and its weight change and its change at held-out inputs are larger than those of fine-tuning.
+
 ## See also
 
 - [[Backpropagation]] — `grab_parameters` and the tape slots of a parametrised model

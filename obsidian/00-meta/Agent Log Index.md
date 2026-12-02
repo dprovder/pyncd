@@ -10,6 +10,10 @@ Every substantial piece of work on this repository, newest first. See
 
 | date | entry | headline |
 |---|---|---|
+| 2026-12-02 | [[2026-12-02 Joint Degree of Several Slots]] | the joint degree of a wire in several slots, and the product slot of a chain of Linears |
+| 2026-12-02 | [[2026-12-02 Deriving Parameter Symmetries]] | exact parameter symmetries derived from one invariance rule per operator |
+| 2026-12-02 | [[2026-12-02 Constrained Edits without the Jacobian]] | the structured solver against matrix-free LSQR and the explicit Jacobian |
+| 2026-12-02 | [[2026-12-02 Composing Edit Solvers]] | a feasibility check and a planner composing closed-form and iterative edit solvers |
 | 2026-12-02 | [[2026-12-02 Affine Slots and Null-Space Edits]] | grabbed slots classified as affine in the output, and the null-space edit written as a morphism of Br |
 | 2026-12-02 | [[2026-12-02 Predicting Edit Interference]] | interference between two null-space edits predicted from their specifications |
 | 2026-12-02 | [[2026-12-02 Completing the Commutative Square]] | weights derived for a model composed with reindexings of its input and output, and the impossible cases labelled |
