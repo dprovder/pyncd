@@ -1,0 +1,268 @@
+---
+tags: [layer/practice, research]
+status: evolving
+agent: Claude Opus 5.5, effort 10, 2026-12-02
+---
+
+# Compositional Inverse Compiler
+
+Claude Opus 5.5, effort 10.
+
+The hypothesis under test is that the compositional structure of a neural circuit carries enough information to derive specialised solution programs for constrained weight-space problems automatically. The ten experiments of 2026-12-02, summarised in [[weight-space-programming]], supply the evidence. This note audits them, states the inverse problem in categorical terms, compares the statement with the existing categorical frameworks for optimisation, proposes a compiler of seven passes, and states the theoretical limits of such a compiler. `weight_space/inverse_compiler/` implements the central types and the passes for the cases the experiments already covered, and `weight_space/validate_inverse_compiler.py` checks them. The session is logged in [[2026-12-02 Inverse Compiler Audit and Formalism]].
+
+## 1. The audit of experiments 1 to 10
+
+### 1.1 The source of each result
+
+Each result is assigned one of five sources. A result derived by a rule over the expression comes from Abbott's algebra: a registry of per-operator rules applied by position to the `Broadcasted` morphisms of a grabbed model. A result of ordinary linear algebra holds for any matrix of the same shape and would be the same without the package. A numerical observation is a measurement. Architecture-specific knowledge is a fact about one model entered by hand. A supplied specification is a target, a protected set or a choice of watched outputs entered by the requester.
+
+| experiment | result | source |
+|---|---|---|
+| 1. Affine slots | which slots the output is affine in | expression rule (`operand_linearity`) |
+| 1 | the null-space edit `D (QᵀU)⁻¹ Qᵀ` | linear algebra, written as a **Br** morphism except for the inverse and the orthogonalisation |
+| 1 | targets met to 1e-13 on affine slots, missed by 6 to 29 on the others | numerical observation |
+| 2. Edit interference | which `Linear` reads the slot, and the prefix computing its keys | expression rule (cut of the graph) |
+| 2 | the residual `D2 (Q2ᵀU2)⁻¹ Q2ᵀ U1` and the commutation conditions | linear algebra |
+| 2 | the weight orientation `[inputs, outputs]` | the convention of `ops.Linear`, applied by hand |
+| 3. Commutative square | covariant and contravariant reads of a reindexing into the first and last weight | expression rule for the position, architecture-specific for the chain `Linear`, `ReLU`, window `View` that the derivation walks |
+| 3 | the impossible cases | numerical observation (a least-squares fit), with no proof |
+| 3 | the window row | supplied beside the model |
+| 4. Structured Jacobians | the factor `downstream ∘ (A ⊗ I)` at a `Linear` slot | expression rule for the site, linear algebra for the factor |
+| 4 | the downstream map | torch forward mode on the compiled remainder, with no pyncd derivative rule |
+| 4 | most of the first-order null space of `W^{Q}` is a softmax invariance | numerical observation, explained afterwards |
+| 5. Joint degree | joint degree and cross terms of a set of slots | expression rule (`operand_degree`) |
+| 5 | the product slot of a bare `Linear` chain and its rank bound | expression rule and linear algebra |
+| 6. Symmetries | generators of the parameter symmetry group | expression rule (`symmetry_rules`) with a global fixpoint over the wiring |
+| 6 | the `W^{Q}` invariance holds only at given inputs | numerical observation with an argument |
+| 7. Constrained edits | the split of the least-norm problem into one problem per output entry | linear algebra on the factor of experiment 4 |
+| 7 | 10 to 240 times faster than LSQR where the downstream map is the identity, slower where `M` is dense | numerical observation |
+| 8. Composing solvers | the feasibility test | linear algebra on keys located by an expression rule |
+| 8 | exact protection by the free input directions of an upstream slot | expression rule (the key does not depend on the slot) and linear algebra |
+| 8 | choice of the upstream slot by one linearised step | numerical observation |
+| 8 | the five tasks | supplied specification |
+| 9. GPT-2 | the GPT-2 expression, GELU through a sigmoid, the 0/1 causal mask | architecture-specific knowledge |
+| 9 | slot classification and derived group on the released weights | expression rule |
+| 9 | where feasibility stops, between 108 and 110 sentences at `lm_head` | numerical observation |
+| 9 | the ROME target, the subject's last token, layer 6 | supplied specification and architecture-specific knowledge |
+| 9 | the bias handled by subtracting it from the target | architecture-specific workaround |
+| 10. Two-layer GPT-2 | the dual form of projected Gauss–Newton at `c_proj` | linear algebra, with the facts it needs derivable by rules (section 4) |
+| 10 | the Jacobian through hooks on `transformers` modules, the layers 6 and 11 as candidates | architecture-specific knowledge |
+| 10 | the target token with 30 competitors as the watched set | supplied specification |
+| 10 | the whole-vocabulary target is out of reach through `ln_f` | numerical observation (a first-order bound computed with the released `ln_f`) |
+| 10 | the whole-vocabulary correction fails | numerical observation, caused by a supplied specification that did not match the upstream step |
+
+Abbott's algebra supplied the location of every edit, the classification of every slot, the joint degree, the symmetry group and the Kronecker factor of every `Linear` derivative. Linear algebra supplied every solution formula and every feasibility test. Every claim of impossibility outside a rank test rests on a numerical fit.
+
+### 1.2 Duplicated abstractions
+
+- `weight_space/registries/operand_linearity.py` is the truncation of `operand_degree.py` to degree one. Both registries hold the same three combinations and cover the same operators. `affine_slots.classify_slots` is `joint_slot_degree.classify_joint_dependence` on a set of one slot.
+- Five functions put the leaves of a grabbed graph in an order or cut it at a wire: `affine_slots.leaves_in_dependency_order` and `morphism_producing_wire`, `structured_jacobian.flatten_parametrised_model` and `operations_reaching`, `symmetry_derivation.ModelWiring`.
+- Three functions find the `Linear` reading a slot, with three different preconditions: `affine_slots.linear_fed_by_slot`, `structured_jacobian.find_slot_site` and `edit_network_keys.find_slot_keys`.
+- Six implementations solve for the least-norm change orthogonal to a set of keys: `null_space_edit` as **Br** morphisms, `edit_specification.weight_change`, `solver_execution.projected_least_norm_solution`, `constrained_edit.structured_change`, `factored_upstream_edit.gauss_newton_coefficients` in the dual form, and now `inverse_compiler.processing.compiler_passes.closed_form_solve`.
+- Four types state an edit: `solver_plan.EditRequest`, `constrained_edit.ConstrainedEditProblem`, `edit_specification.DeltaEditSpecification` and `TargetEditSpecification`, and `factored_upstream_edit.WatchedEdit` with `UpstreamProblem`. `inverse_problem.Specification` covers all four.
+- Two `EditSolver` enums, in `solver_plan` and `constrained_edit`, name different sets of solvers.
+- Four Gauss–Newton loops with a halving line search exist, in `constrained_edit`, `solver_execution`, `factored_upstream_edit` and `inverse_compiler.algebra.factored_slot_step`.
+- Feasibility is tested by `solver_plan.affine_feasibility`, by `compiler_passes.key_feasibility` on keys given directly, and by `factored_upstream_edit.fraction_outside_span`.
+
+### 1.3 Architecture specialisations
+
+- `pretrained_gpt2_expression`, `pretrained_gpt2_weights`, `pretrained_symmetries`, `pretrained_edits` and `factored_upstream_edit` read or write `transformers.GPT2LMHeadModel` by module path, such as `h.{layer}.mlp.c_proj`.
+- `commutative_square` walks a sequential chain of `Linear`, `ReLU` and one window `View`, and takes the window row beside the model.
+- `structured_jacobian.substitute_size_symbols` replaces a size symbol by its name, which is how `torch_compile` evaluates the attention scale.
+- `solver_tasks` and `constrained_edit_problems` construct the two small models of the experiments.
+
+### 1.4 Operators without a rule
+
+The table lists every subclass of `cat.Operator` in the package and whether a rule covers it, counting a rule registered for a parent class through the method resolution order, as each registry does. The column `derivative` is `para/registries/derivative.py`, and the column `pullback` is the registry of section 4.
+
+| operator | linearity | degree | symmetry | pullback | derivative |
+|---|---|---|---|---|---|
+| `AdditionOp`, `Arithmetic`, `Einops`, `ReLU`, `SoftMax`, `View`, `Elementwise`, `Cast`, `Dropout` | yes | yes | yes, with `View` refusing | no | yes |
+| `Linear` | yes | yes | yes | yes | yes |
+| `LayerNorm`, `Normalize` | yes | yes | yes | no | no |
+| `L1Norm`, `Maximum` | yes | yes | no | no | yes |
+| `L2Norm` | yes | yes | no | no | no |
+| `Transpose`, `ReindexTranspose` | no | no | no | no | yes |
+| `Embedding`, `ConstantOp`, `Arrange`, `Product`, `WeightedTriangularLower`, `BitwiseXor`, `Modulo`, `FixedArray`, `GenericOperator`, `BlockOperator` | no | no | no | no | no |
+| `Rotary`, `YarnRotary`, `ComplexRotary`, `RotaryLinear`, `Decomplex`, `PairsAsComplex`, `Select`, `IndexSelect`, `TopK`, `MergedPositions` (deepseek) | no | no | no | no | no |
+| `CovariantView`, `ConcatenateAxes`, `DeconcatenateAxes`, `Caching`, `TypeConvert`, `Inject`, `Zero` | no | no | no | no | no |
+
+`LayerNorm` and `Normalize` have no rule in the derivative registry, so the backward pass of pyncd cannot differentiate GPT-2. Experiments 4, 7, 9 and 10 differentiated the compiled expression with torch instead. `Embedding` has no rule anywhere, which is why a token embedding cannot be a decision slot.
+
+### 1.5 Assumptions that block generalisation
+
+1. The slot is the weight at operand 0 of a `Linear` with two operands. A `Linear` with a bias is refused by `find_slot_site` and by the pullback rule. GPT-2 was edited through a separate single-`Linear` expression with the bias subtracted from the target.
+2. The slot is read by one operation. Tied weights, such as the GPT-2 token embedding and `lm_head`, break the argument that keeping the result of that operation keeps everything computed from the slot.
+3. The model has one output wire.
+4. No block repeats. `affine_slots.operation_leaves` raises `LoopBlockInModel`, which excludes the recurrences of `linear_attention/` as they are written there.
+5. The downstream map is formed densely, one column per forward-mode derivative, in experiments 4 and 7. Its own structure, such as the attention matrix tensored with a block of `W^{O}`, is not used.
+6. The rows of a slot result are read with the broadcast positions first. `solver_plan.check_row_layout` tests it at run time.
+7. **Br** has no operator for a linear solve, an inverse or an orthogonalisation, so no solution program beyond a rank-one edit is a morphism of **Br**.
+8. Dependence is computed per wire. A slot that is affine on a subset of its entries, such as the rows of a weight read by a selection, is classified as nonaffine.
+9. A symmetry is one map on one position of a wire. Sign flips through an odd activation and translations into a later bias are not derived.
+10. A convolution is a `View` with a strided row, which has no symmetry rule and does not compile at a stride other than one.
+
+## 2. The inverse problem in categorical terms
+
+### 2.1 The problem and its solution are two objects
+
+Let `f : P ⊗ X → Y` be a morphism of `Para(Br)`, the expression returned by `grab_parameters`, with `P = P_D ⊗ P_F` split into the decision slots `P_D` and the fixed slots `P_F`. Write `f_θ` for `f(θ, −)`. A weight-space inverse problem is the tuple `(f, D, R, K, c, θ₀)` in which `R` is a set of requirements, `K` a preservation condition and `c` an objective on the change `Δ = θ_D − θ₀_D`, which is `‖Δ‖²` in every experiment. The feasible set is the following.
+
+$$F = \{\theta_D : f_{(\theta_D, \theta_{0,F})} \text{ satisfies every requirement in } R \text{ and } K\}$$
+
+The answer is a parameter transformation `θ₀ ↦ θ*` with `θ* ∈ F`, or a refusal. The object `(f, D, R, K, c)` is the problem. A program that computes `θ*` is a separate object, and two programs may solve one problem. `inverse_problem.InverseProblem` holds the problem and `solution_program.SolutionProgram` the program, and neither refers to the other.
+
+A requirement is a subset of the outputs at given inputs. At sampled inputs `x₁, …, x_n` the requirement is a subset `S ⊆ Yⁿ`, and the feasible set is the preimage of `S` under the evaluation map `E(θ_D) = (f_θ(x₁), …, f_θ(x_n))`. The eight kinds of `inverse_problem.RequirementKind` differ in the shape of `S`. Exact output equality and preservation over samples are points of `Yⁿ`. A partial constraint and an equivariance are affine subspaces. A margin is a polyhedron. A probability bound `logsumexp(z) − z_a ≤ −log b` and a divergence bound are convex sets, because `logsumexp` is convex. Preservation over a domain is the infinite intersection over every point of the domain, a condition on the whole function `f_θ` that no finite set of outputs states. `registries/requirement_forms.py` records the shape of each kind.
+
+### 2.2 The inverse of a morphism and inverse design over its parameters
+
+The inverse of a morphism `g : X → Y` is a morphism `h : Y → X` with `g ∘ h = id` or `h ∘ g = id`, or in the relational reading the converse relation of `g`. It acts on the input port. Cruttwell, Gavranović, Ghani, Wilson and Zanasi attach gradient descent to the input port of a parametric lens to find an input that a fixed network maps to a wanted output, and call it deep dreaming (arXiv 2103.01931v2, §4.2). Deep dreaming computes an approximate inverse of `f_θ` at one output.
+
+Inverse design over the parameters acts on the parameter port. Its object is the preimage of a set of functions under the curried map `P → Hom(X, Y)`, `θ ↦ f_θ`, which is no morphism of `Br` at all. At sampled inputs the curried map is replaced by the evaluation map `E : P_D → Yⁿ`, which is a morphism of `Br` built from `n` copies of `f` sharing one parameter wire, so the sampled problem is the preimage of `S` under a morphism of the category. A preservation over a domain cannot be reduced that way unless the slot's key is linear in the input, as section 4.3 shows.
+
+The two differ in kind. The inverse of `f_θ` exists exactly when `f_θ` is invertible, and is unique when it exists. A preimage under `E` is a set, usually infinite when it is not empty, so inverse design needs an objective to choose a point, and the choice depends on the metric on `P`. Section 5.6 shows that the choice changes the edited function under a symmetry that does not preserve the norm.
+
+### 2.3 Objectives, constraints, feasible sets and programs as diagrams
+
+Hanks, Klawonn, Patterson, Hale and Fairbanks compose optimisation problems over undirected wiring diagrams, with an objective on each box and the shared decision variables on the junctions (arXiv 2403.05711v1, §3.1). Constrained problems compose as saddle functions, the Lagrangian `L(x, λ) = f(x) + λᵀ(Ax − b)` of each part being summed over the shared variables (§2.2 and §4.1). Gradient descent and Uzawa's algorithm are algebra morphisms from the problems to open dynamical systems, so a composite problem yields a distributed algorithm (§3.2, §4.3). Hanks, Fairbanks and Klawonn state the same for an arbitrary Cartesian reverse derivative category, with an open objective defined as a span `X ← N → Y` in the linear maps of the category together with an objective on `N` (arXiv 2403.19845v2, Definition 3.1).
+
+The weight-space inverse problem fits that framework with no new formalism. Each sample set is a box whose map is the evaluation `E` built from `f`, all boxes share the junction `θ_D`, each requirement is a constraint box on the output junctions of its samples, and `‖Δ‖²` is a box on `θ_D`. The linearised feasible sets are linear or affine relations, and Bonchi, Sobociński and Zanasi show that the string diagrams of interacting Hopf algebras present exactly the linear relations over a field (arXiv 1403.7048v4, abstract). The key-orthogonal change set `{ΔW : K_p ΔW = 0}` is the composite of the relation `ΔW ↦ K_p ΔW` with the point `0`, a diagram of that kind.
+
+What pyncd adds to those frameworks is the inside of each box. A Cartesian reverse derivative category gives each box a reverse derivative and nothing more (2403.19845v2, §2). The factored solver of experiment 7 and the dual step of experiment 10 rest on two facts that a reverse derivative does not expose: the derivative of a `Linear` result in its weight is the key tensored with the identity, and the key does not depend on the weight. Both are read from the expression by rules. The programs themselves are dynamical systems in the sense of 2403.05711v1, and **Br** cannot express them, since it lacks a solve operator (section 1.5, item 7). A loop block of pyncd could carry the iteration, which is a conjecture.
+
+### 2.4 The literature compared
+
+| work | what is composed | what the parameters are | constraints | relation to this note |
+|---|---|---|---|---|
+| Fong, Spivak, Tuyéras, arXiv 1711.10455v3 | learners, with an update and a request map, under a monoidal category `Learn` | a set `P` per learner | none | gradient descent with a fixed step and an error function whose partial derivative is invertible is a monoidal functor from parametrised functions to `Learn` (Theorem III.2). The edit of a slot is one update of one learner |
+| Cockett and co-authors, arXiv 1910.07065v1 | maps with a reverse derivative | none | none | a reverse derivative is a forward derivative with a dagger on the linear maps, which form an additively enriched category with dagger biproducts (abstract). `para/registries/derivative.py` is an instance |
+| Cruttwell, Gavranović, Ghani, Wilson, Zanasi, arXiv 2103.01931v2 | parametric lenses in `Para(Lens(C))` | the parameter port of a lens | none | models, losses, learning rates and optimisers are parametric lenses (§3). The input port gives deep dreaming (§4.2). The parameter port gives training, and constrained inverse design needs sets on that port, which lenses do not carry |
+| Hanks, Klawonn, Patterson, Hale, Fairbanks, arXiv 2403.05711v1 | objectives and saddle functions over undirected wiring diagrams | shared junctions | equalities through Lagrangians | gradient descent and Uzawa's algorithm are algebra morphisms. A sufficient condition, the compositional data condition, says when a problem built from data is decomposable (Definition 3.6). The representation of section 2.3 is theirs |
+| Hanks, Fairbanks, Klawonn, arXiv 2403.19845v2 | open objectives as decorated spans over a Cartesian reverse derivative category | shared variables | none | generalised gradient descent is a hypergraph functor to open dynamical systems |
+| Bonchi, Sobociński, Zanasi, arXiv 1403.7048v4 | string diagrams of interacting Hopf algebras | none | linear relations | the linearised feasible sets are morphisms of this category |
+| Abrahamsen, Kleist, Miltzow, arXiv 2102.09798v2 | none | the weights of a network | an error threshold on training data | deciding whether weights exist with total error below a threshold is ∃ℝ-complete (abstract). Section 5.7 uses it |
+| Goel, Klivans, Manurangsi, Reichman, arXiv 2011.13550v1 | none | a depth-2 ReLU network | squared loss | training is NP-hard already for one ReLU (abstract) |
+
+Every abstract above was read on 2026-12-02 from `https://arxiv.org/abs/<id>`, and the sections cited for 1711.10455, 2103.01931, 2403.05711 and 2403.19845 from `https://arxiv.org/html/<id>`.
+
+## 3. The compiler of seven passes
+
+`processing/compiler_passes.py` holds the passes. Each pass is an object with a name, a `PassSemantics` and `run(state) -> state`. `CompilationState` is a frozen record that each pass extends with `dataclasses.replace`.
+
+| pass | output | semantics | status in code |
+|---|---|---|---|
+| 1. dependence and joint degree | joint degree of the output in the decision slots | within the algebra: a functor from the expression to monomial sets, one rule per operator | `DependencePass`, from `operand_degree` |
+| 2. symmetry | slot actions of the derived generators | within the algebra: a closure of local rules over the wiring | `SymmetryPass`, from `symmetry_derivation` |
+| 3. structured differentiation | for each decision slot, its reader, the pullback of preservation onto the slot, whether the key is a model input, whether the reader writes the output | an extension: the pullback registry of section 4 | `StructuredDerivativePass` and `registries/preservation_pullback.py` |
+| 4. feasibility and conditioning | the rank report of each isolated slot, the part of the required change out of reach, the rank of the keys over a domain | a separate representation: linear algebra on data | `FeasibilityPass` |
+| 5. reformulation | the problem class from the joint degree and the form of every requirement | a separate representation: the requirement forms | `ReformulationPass` and `registries/requirement_forms.py` |
+| 6. solver selection and composition | a `SolutionProgram` with assumptions, guarantees and limits, or a `Refusal` | a separate representation: programs as sequences of steps | `SolverSelectionPass` |
+| 7. verification | edit residual, sampled drift, drift at fresh points of a domain, change norm | a separate representation: execution of the compiled expression | `VerificationPass` |
+
+Passes 1, 2, 3 and 5 read no weights and no data, and `compiler_passes.classify_problem` runs those four. A classification holds no wire, so two classifications compare with `==`.
+
+The problem classes of `problem_classification.ProblemClass` are these.
+
+- `LINEAR_LEAST_NORM`: affine equalities on outputs jointly affine in the decision slots. The closed form is exact and of least norm.
+- `STAGED_KEY_ORTHOGONAL`: affine equalities on outputs that are nonlinear in the decision slots, with at least one decision slot read at a key that it does not reach. Protection is exact and the target is reached locally.
+- `CONVEX_IN_SLOTS`: margins or convex constraints on outputs jointly affine in the decision slots. The problem is convex, and no solver is registered.
+- `NONCONVEX`: the same constraints on outputs nonlinear in the slots.
+- `NO_ISOLATED_SLOT`: affine equalities on nonlinear outputs with no isolated slot. No protection guarantee is available.
+
+A reformulation carries an `Implication`: equivalent, sufficient (a restriction of the feasible set), necessary (a relaxation) or first order. A program that reaches an equivalent or sufficient reformulation satisfies the original problem. A refusal proves infeasibility only when the reformulation found infeasible is equivalent or necessary, and `Refusal.proves_infeasibility` reports it. A refusal with no implication records that no solver was found and makes no claim about the problem.
+
+## 4. The step of experiment 10 derived from the expression
+
+The projected Gauss–Newton step of `weight_space/algebra/factored_upstream_edit.py` can be derived from the parametrised expression with no knowledge of GPT-2. Four rules and two results of linear algebra give it.
+
+1. The degree rules give the degree of the key of the slot's `Linear` in the slot itself. In a GPT-2 block the key of the feed-forward `c_proj` is the GELU of `c_fc`, which the `c_proj` slot does not reach, so its degree is zero.
+2. The wiring gives the number of operations reading the slot. The `c_proj` weight is read once.
+3. The pullback rule for `Linear` turns "keep every protected output" into "keep the result of the `Linear` at every protected row", which is `ΔW ⊥` every protected key. The result of the `Linear` is `W k(x)` with `k` independent of `W`, and nothing else reads `W`, so the model output at a protected input is a function of the inputs, the fixed slots and that result. The restriction therefore keeps every protected output exactly, to every order, through any number of attention layers. Experiment 10 measured 1.7e-13 and 2.7e-13 in float64.
+4. The derivative rule for `Linear` gives `∂(W k)/∂W = k ⊗ I`.
+5. Linear algebra gives every allowed change that moves the edit outputs as `ΔW = Ũᵀ G`, with `Ũ` the edit keys with their protected component removed, and the least-norm solution of the linearised equations as `G = Jᵀ (J (Ũ Ũᵀ ⊗ I) Jᵀ + μ I)⁻¹ r`.
+6. `J`, the Jacobian of the watched outputs in the `Linear` result at the edit rows, is the reverse derivative of the rest of the model, compiled from the cut of the expression after the slot.
+
+`inverse_compiler/algebra/factored_slot_step.py` implements the step from those facts alone, for any slot that pass 3 isolates. `validate_inverse_compiler.py` checks that its first step equals the primal step of `solver_execution.gauss_newton_direction` from experiment 8 to 3.4e-7, the difference left by the two dampings, and that the staged program on the feed-forward network keeps every protected output to 4.4e-16.
+
+Five things in experiment 10 are not derived. The layers 6 and 11 were named by hand, where pass 3 would list every isolated `Linear` slot and pass 6 would rank them by one linearised step each. The watched set of the target and 30 competitors is a supplied specification. The `c_proj` has a bias, which the pullback rule refuses, although the extension is direct: with the bias held fixed the key is unchanged, and with the bias as a decision slot the key gains a constant 1. The reachability bound through `ln_f`, which showed that no change of 768 numbers reaches a whole-vocabulary target, needs the image of the downstream map, and no rule computes an image. The conditioning threshold of 1e-2 that chose between the closed form and the upstream step is a heuristic. Running the derived step on GPT-2 itself also needs a derivative of `LayerNorm`, which the derivative registry lacks, so the step would use torch on the compiled expression as experiments 9 and 10 did.
+
+## 5. Theoretical limits
+
+### 5.1 The dependency information is exact where it says constant or affine
+
+The degree rules compute a set of monomials that contains every monomial of the true polynomial, by induction over the operations in dependency order: each rule returns a superset of the result's monomials when given supersets for its operands. A verdict of constant or affine is therefore exact, and a verdict of degree `d` or of nonlinear is an upper bound. The bound is loose in four known cases. Monomials can cancel. A ReLU network is piecewise affine in its first weight. A softmax is unchanged by adding a constant to every score of one query, so a nonlinear dependence can be locally flat in some directions. Dependence is computed per wire, so one dependent entry makes the whole wire dependent. The pullback rule reads only verdicts of constant, so its soundness inherits from the exact half.
+
+### 5.2 Local rules are sound for symmetry and cannot be complete
+
+Every derived generator is a symmetry, because every operation of its orbit admits the transformation by its rule. Experiment 6 showed that the group of a composite is not determined by the groups of its parts taken one at a time. The head permutation of attention is a joint transformation of three branches and the output projection, and no branch alone has a symmetry on the head position. The derivation is a fixpoint over the wiring and is compositional in that weaker sense.
+
+No set of per-operator rules can find the whole stabiliser of a given weight setting. If a hidden unit has zero incoming weights, its outgoing weights can change freely without changing the function. That symmetry depends on the value of the weights, and a rule reads only the expression, which is the same for every value. The derived group is the generic one. Sign flips through odd activations and translations into a later bias are generic symmetries that the present rules also miss.
+
+### 5.3 The status of each feasibility statement
+
+- At an isolated slot whose `Linear` writes the output, with exact equalities and sampled preservation, the reformulation is equivalent. Full row rank of the projected edit keys is necessary and sufficient for every target to be reachable. The required change lying in the range of the projected keys is necessary and sufficient for the given target. Both are decided at a numerical tolerance, and close to the threshold the decision is fragile: experiment 10 found the closed form at `lm_head` feasible at 108 sentences and infeasible at 110.
+- At an upstream isolated slot, the key-orthogonal restriction is sufficient. A solution of the restriction solves the problem, and a failure of the restriction proves nothing, because the full feasible set includes changes whose effect a later operation removes, such as the softmax shift of experiment 4.
+- The linearised residual used to choose an upstream slot is neither necessary nor sufficient for the nonlinear problem. It missed the target that needs a ReLU unit to switch on in experiment 8 and in the validator.
+- Under preservation over a linear domain, keys computed at witness points of the domain span a subspace of the true span. Witness keys spanning the whole key space therefore prove infeasibility at an output slot, and fewer witnesses prove nothing. When the key is the model input itself, the domain basis is the exact span.
+
+### 5.4 The reach of each guarantee
+
+The preservation guarantee of the key-orthogonal programs is exact to every order in the size of the change. It holds at the protected sample inputs, or at every point of a linear domain when the key is the model input, and says nothing at other inputs. The target guarantee of the closed form is exact and of least norm among all changes of that slot. The target guarantee of a staged program is local: Gauss–Newton reaches the target when it converges, and the validator shows a case where it does not while protection still holds to 9.4e-16. No program here makes a claim about held-out inputs, and experiments 8 to 10 found the held-out change of the protected edits comparable to fine-tuning or larger.
+
+### 5.5 Composition of solution programs
+
+Preservation composes sequentially. Suppose step one changes slot `A` orthogonally to its protected keys, so every protected activation after `A` is unchanged, and step two changes slot `B` orthogonally to its protected keys read after step one. Then the protected keys of `B` are those of the original model and every protected output is kept by both steps. The class `STAGED_KEY_ORTHOGONAL` rests on this argument.
+
+Reaching the target does not compose sequentially. A later step that fits a different residual undoes the earlier progress, which is negative result 1 of experiment 10, where a correction fitting all 50257 logits after a step fitting 31 had a change of norm 113 to 965. Least norm does not compose sequentially either, since two least-norm steps are not jointly least-norm, which experiment 8 measured as larger changes than fine-tuning.
+
+For slots on which the output is jointly affine, least-norm solvers compose in parallel. The joint minimum-norm change solves `(Σ_i J_i J_iᵀ) y = r` and sets `Δ_i = J_iᵀ y`, so the dual normal matrices of the slots add. The sum is the composition of saddle problems in 2403.05711v1, §4.1, specialised to quadratic objectives and linear constraints. It is not implemented.
+
+### 5.6 Equivalent expressions and equivalent problems
+
+Two expressions that denote the same parametrised morphism with the same slots give classifications that are each sound, by section 5.1, and can differ in precision, because the rules are per operator: a ReLU written as a `Maximum` and one written as `ReLU` meet different rules. The classification is an invariant of the expression and an over-approximation of the function. `h2m.recycle` leaves it unchanged on the feed-forward network and on attention, which the validator checks.
+
+A symmetry `g` of the parameters maps the feasible set onto itself as a set of functions. The least-norm objective is invariant only when `g` preserves the norm. The validator edits `W2` of the feed-forward network at weights `θ`, at `θ` with the hidden units permuted, and at `θ` with them rescaled by positive factors. The permuted edit gives the same function to 3.6e-15 at 64 held-out inputs. The rescaled edit meets the same constraints exactly and differs from the first by 2.26 at the held-out inputs. A weight-space objective therefore names a problem only together with a choice of representative in each orbit, which the derived generators could fix, as follow-up 3 of [[2026-12-02 Deriving Parameter Symmetries]] proposes.
+
+### 5.7 A general inverse compiler is necessarily incomplete
+
+Take a two-layer network with every slot a decision slot, no preservation, and sampled equalities relaxed to a total squared error below a threshold. Deciding whether that problem has a solution is deciding whether the network can be trained to that error, which Abrahamsen, Kleist and Miltzow show is ∃ℝ-complete (2102.09798v2, abstract). A compiler that returned a program or a proof of infeasibility for every problem would therefore decide an ∃ℝ-complete problem, and the problems with exact equalities and preservation contain it as the case of empty preservation. A complete compiler is at least as hard as the existential theory of the reals. For softmax networks the constraints involve the exponential function, whose real theory is known to be decidable only under Schanuel's conjecture, a result of Macintyre and Wilkie that was not re-read in this session.
+
+A useful compiler is therefore sound and incomplete. Each program states guarantees whose implications are correct, each refusal states whether it is a proof, and some problems receive neither a program nor a proof. The present compiler refuses the convex classes for want of a solver and refuses with no claim where no slot is isolated.
+
+## 6. Novelty
+
+The following are not new. The null-space edit is AlphaEdit (arXiv 2410.02355). The least-norm solution, the rank tests and the dual form are textbook linear algebra. Composing problems over shared variables and deriving distributed solvers is the work of Hanks and co-authors. The parametric lens and the reverse derivative category are the work cited in section 2.4. Parameter symmetries of networks are known, and WeightBench and OpenWSP used them.
+
+The following may be new, subject to a search that this session did not make beyond the papers above. Per-operator rules over a broadcasted expression decide which preservation constraints pull back exactly onto a weight slot, and the pullback is exact to every order through any later operation. The implication tag on each reformulation makes a refusal a proof or not by construction. The symmetry group of the parameters is derived by local rules closed over the wiring, and it is read off position by position so that one axis object carrying two groups is handled.
+
+## 7. Questions for phases 2 to 4
+
+Phase 2, generalising the factored solver across architectures:
+
+1. A pullback rule for `Linear` with a bias, for `Einops` with the slot at any operand, and for a convolution written as a window `View`.
+2. A pullback through a repeated block, for the recurrences of `linear_attention/`, where the slot is read once per iteration and the key at a later iteration depends on the slot through the running state.
+3. The downstream factor of experiment 7 written from its structure, such as the attention matrix tensored with a block of `W^{O}`, in place of the dense matrix `M`.
+4. A derivative rule for `LayerNorm` and `Normalize` in `para/registries/derivative.py`, so that `J` comes from the pyncd backward pass.
+5. Whether the step of section 4 runs on the GPT-2 expression of experiment 9 through `compiler_passes` with every `c_proj` as a candidate.
+6. A degree pass in the model inputs, so that a key affine in the input on a linear domain gives a domain guarantee without being the input itself.
+
+Phase 3, multi-slot synthesis and the specification algebra:
+
+1. A solver for `CONVEX_IN_SLOTS`, where a margin or a probability bound on outputs affine in the slots is a convex program.
+2. The parallel composition of section 5.5 for jointly affine slots, and a solver for the multilinear class, such as `{W^{V}, W^{O}}`.
+3. Conjunction and disjunction of specifications as composition of relations, and whether a margin specification fixes the competitor problem of experiment 10.
+4. A canonical representative of each symmetry orbit, so that the least-norm objective names one problem.
+5. An image or range rule per operator, which would decide reachability such as the bound through `ln_f`.
+
+Phase 4, tuned baselines:
+
+1. Fine-tuning with a cross-entropy edit loss and a tuned schedule, on the tasks of experiments 8 to 10.
+2. LSQR with the structured factor as a preconditioner, from follow-up 2 of [[2026-12-02 Constrained Edits without the Jacobian]].
+3. MEMIT and AlphaEdit run by their own code on the GPT-2 tasks, with the same protected sets.
+
+## See also
+
+- [[weight-space-programming]]: the survey and the ten experiments
+- [[2026-12-02 Inverse Compiler Audit and Formalism]]: the session log
+- [[Backpropagation]]: `grab_parameters` and the derivative registry
+- [[Invariants]]: reading a `Broadcasted` by position

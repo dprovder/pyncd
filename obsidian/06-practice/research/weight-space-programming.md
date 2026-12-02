@@ -90,8 +90,13 @@ The feasibility check decides whether the closed-form edit exists. At the unembe
 
 The planner of [[2026-12-02 Composing Edit Solvers]] does not scale to a GPT-2 projection, because its Jacobian would hold about 2.4 million rows. A factored step solves a 155 by 155 system in its place. The correction at the unembedding fails when it fits all 50257 logits, with a weight change of 113 to 965, because the upstream step moves the unwatched logits and the correction can only reach them through keys that lie about 1% outside the protected span. Fitting the target token and the 30 highest-ranked tokens instead makes the correction close to zero.
 
+## 10. The audit and the inverse compiler
+
+[[Compositional Inverse Compiler]] classifies every result of the ten experiments by its source, states the weight-space inverse problem as a preimage under the evaluation of a parametrised morphism, compares that statement with parametric lenses and with compositional optimisation over undirected wiring diagrams, and proposes a compiler of seven passes. `weight_space/inverse_compiler/` derives the projected Gauss–Newton step of section 9 for any `Linear` slot whose key the slot does not reach, with no knowledge of GPT-2.
+
 ## See also
 
+- [[Compositional Inverse Compiler]] — the audit, the formulation and the compiler
 - [[Backpropagation]] — `grab_parameters` and the tape slots of a parametrised model
 - [[Para Wrap]] — how a grabbed parameter is drawn
 - [[Invariants]] — reading a `Broadcasted` by position
