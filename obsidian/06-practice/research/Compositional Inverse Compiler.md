@@ -303,7 +303,22 @@ The margin rows are derived from the specification over the whole vocabulary, an
 
 ### GPT-2 small
 
-GPT2_RESULTS_PLACEHOLDER
+`weight_space/experiment_inverse_compiler_specifications.py` runs the five factual edits of experiment 10 on GPT-2 small with 100 protected sentences, which give 985 protected positions. Each edit at `lm_head` is compiled by `compiler_passes` from the expression of one `Linear` whose input is the key of `lm_head`. The compiler writes the preservation as key orthogonality, because the slot writes the output. The metric columns are those of experiment 10.
+
+| method | edit top-1 | p(target) | paraphrase top-1 | held-out mean KL | ‖ΔW‖ | rows |
+|---|---|---|---|---|---|---|
+| `lm_head` alone, the whole target logits | 5/5 | 0.424 | 14/15 | 3.1e-4 | 7.622 | every logit |
+| `lm_head` alone, a margin of 2 over every token | 5/5 | 0.205 | 14/15 | 2.2e-4 | 5.379 | 210 of 251280 in the working set, 26 active |
+| `lm_head` alone, the target probability at least 0.135 | 2/5 | 0.135 | 6/15 | 3.5e-4 | 3.970 | 6 cuts, 5 active |
+| `c_proj` 11 with experiment 10's 31 watched tokens | 5/5 | 0.370 | 15/15 | 3.5e-4 | 8.762 | 31 per prompt, chosen by hand |
+| that step, then `lm_head` under the whole target logits | 5/5 | 0.424 | 14/15 | 1.7e-3 | 8.762 and 112.781 | every logit |
+| that step, then `lm_head` under the margin | 5/5 | 0.370 | 15/15 | 3.5e-4 | 8.762 and 0.000 | 4 of 251280, 4 active |
+| that step, then `lm_head` under the probability bound | 5/5 | 0.371 | 14/15 | 3.5e-4 | 8.762 and 0.015 | 2 cuts, 1 active |
+| `c_proj` 11 alone, margin rows derived over the whole vocabulary | 5/5 | 0.239 | 14/15 | 5.6e-4 | 7.446 | 32 or 33 competitors per prompt in the working set, 11 active |
+
+The protected drift at the edited slots was at most 4.5e-10 in every row, and the float64 protected logit drift at most 4.7e-6. The whole-target correction reproduces the failure of experiment 10, with a change of norm 112.8 at `lm_head`. The correction derived from the margin over all 50257 tokens finds 4 violated rows and needs a change of norm below 5e-4. The step of experiment 10 had therefore already met the margin almost everywhere, and the change of norm 112.8 came from fitting logits that the specification does not constrain. The probability bound at the whole target's smallest probability is weaker than the top-1 requirement, so it reaches the target on 2 of 5 edits. The margin is the specification that states the top-1 requirement.
+
+The last row derives the upstream step from the margin. It is a sequential quadratic program written in the experiment script, because the compiler has no solver for outputs nonlinear in the slot. At each iteration the competitors that violate the margin join a working set, and the step solves the active-set program on the linearised margins of that set. Two iterations brought the largest violation over the whole vocabulary from 7.69 to 7.6e-6, with a change of norm 7.446 against 8.762 for the watched set chosen by hand. No watched set was supplied. The run took 320 s and its peak resident memory was 3.0 GB. The correction run peaked at 4.1 GB, a little above the limit of 4 GB set for this session.
 
 ### Multi-slot synthesis
 

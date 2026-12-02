@@ -1,11 +1,12 @@
 # Claude Opus 5.5, effort 10.
 '''Comparing tuned fine-tuning baselines with the analytical edits of GPT-2 small at matched edit strength.
 
-    python weight_space/experiment_gpt2_tuned_baselines.py <Hugging Face cache folder> <part> <sentences> <margin> <results file>
+    python weight_space/experiment_gpt2_tuned_baselines.py <Hugging Face cache folder> <part> <sentences> <margin> <results file> <scope>
     python weight_space/experiment_gpt2_tuned_baselines.py summary <results file>
 
 `<part>` is a value of `ExperimentPart`, `<sentences>` the number of protected
-sentences and `<margin>` the edit margin in logits. Each run appends one JSON
+sentences, `<margin>` the edit margin in logits and `<scope>` a value of
+`SweepScope`. Each run appends one JSON
 record per configuration to `<results file>`, and `summary` prints the tables,
 the selected configurations and the Pareto view from that file.
 
@@ -28,6 +29,12 @@ method that meet the specification, the one with the smallest sum of the mean
 divergences on the validation protected and held-out sentences is selected. The
 penalised methods are searched one coordinate at a time: the learning rates at
 `FIRST_STAGE_PENALTY`, then the other penalties at the selected learning rate.
+The learning rates are run from the largest down, and a sweep ends after the
+first rate that misses the specification within `STEP_LIMIT` steps. The grids
+are swept at `SELECTION_SENTENCES` protected sentences and margin
+`SELECTION_MARGIN`, and the other settings run the configuration selected
+there, because one step of the fine-tuning of `lm_head` took 4 to 8 seconds on
+the shared machine.
 
 The protection loss is the mean Kullback-Leibler divergence from the unedited
 next-token distribution over the protected positions, computed one batch at a
@@ -82,13 +89,15 @@ STEP_LIMIT = 300
 BATCH_LIMIT = 32
 VALIDATION_PROTECTED_FIRST = 900
 VALIDATION_PROTECTED_COUNT = 50
-LEARNING_RATES = (1e-5, 3e-5, 1e-4, 3e-4, 1e-3)
-EVERY_PARAMETER_LEARNING_RATES = (1e-5, 3e-5, 1e-4, 3e-4)
+SLOT_LEARNING_RATES = (1e-3, 3e-4, 1e-4)
+EVERY_PARAMETER_LEARNING_RATES = (3e-4, 1e-4, 3e-5)
 PENALTIES = (0.1, 1.0, 10.0, 100.0)
 FIRST_STAGE_PENALTY = 1.0
-FT_L_LEARNING_RATES = (1e-4, 5e-4, 1e-3)
+FT_L_LEARNING_RATES = (1e-3, 5e-4, 1e-4)
 FT_L_BOUNDS = (5e-4, 2e-3, 1e-2)
 SCHEDULE_LEARNING_RATES = (1e-3,)
+SELECTION_SENTENCES = 150
+SELECTION_MARGIN = 2.0
 SCHEDULE_LEARNING_RATE_DECAY = 0.5
 SCHEDULE_INITIAL_PENALTIES = (1.0, 100.0)
 SCHEDULE_GROWTH = 10.0
@@ -138,6 +147,71 @@ class SlotSet(Enum):
 
 
 SCHEDULE_SLOT_SETS = (SlotSet.MIDDLE,)
+FT_L_METHOD = 'FT-L at c_proj 6'
+EVERY_PARAMETER_METHOD = 'all parameters, KL penalty'
+
+
+class SweepScope(Enum):
+    '''`FULL` sweeps the grid of a method. `SELECTED` runs only the
+    configuration selected for the method at `SELECTION_SENTENCES` protected
+    sentences and margin `SELECTION_MARGIN`, read from the results file.'''
+
+    FULL = 'full'
+    SELECTED = 'selected'
+
+
+@dataclass(frozen=True)
+class SweepGrid:
+    '''The learning rates of a method and the values of its constraint: the
+    penalty λ, the FT-L bound ε, or the initial penalty of the schedule. A
+    method with no constraint value has the single value 0.'''
+
+    learning_rates: tuple[float, ...]
+    constraint_values: tuple[float, ...]
+
+
+def full_grid(method: str) -> SweepGrid:
+    if method.startswith('all parameters'):
+        return SweepGrid(EVERY_PARAMETER_LEARNING_RATES, PENALTIES)
+    if method.startswith('FT-L'):
+        return SweepGrid(FT_L_LEARNING_RATES, FT_L_BOUNDS)
+    if method.startswith('projected gradient'):
+        return SweepGrid(SLOT_LEARNING_RATES, (0.0,))
+    if method.startswith('increasing penalty'):
+        return SweepGrid(SCHEDULE_LEARNING_RATES, SCHEDULE_INITIAL_PENALTIES)
+    return SweepGrid(SLOT_LEARNING_RATES, PENALTIES)
+
+
+def selected_grid(results: pathlib.Path, method: str) -> SweepGrid:
+    '''The configuration of `method` selected at the selection setting, whose
+    hyperparameters hold the learning rate first and the constraint value
+    second.'''
+    candidates = [
+        record
+        for record in (
+            record_from_json(json.loads(line))
+            for line in results.read_text().splitlines()
+            if line
+        )
+        if (record.sentences, record.margin, record.method)
+        == (SELECTION_SENTENCES, SELECTION_MARGIN, method)
+    ]
+    if not candidates:
+        raise LookupError(
+            f'no record of {method!r} at {SELECTION_SENTENCES} sentences and margin '
+            f'{SELECTION_MARGIN:g} in {results}'
+        )
+    values = list(selected(candidates, len(surgery.EDITS)).hyperparameters.values())
+    return SweepGrid((values[0],), (values[1] if len(values) > 1 else 0.0,))
+
+
+type GridOf = Callable[[str], SweepGrid]
+
+
+def grid_source(scope: SweepScope, results: pathlib.Path) -> GridOf:
+    if scope is SweepScope.FULL:
+        return full_grid
+    return lambda method: selected_grid(results, method)
 
 
 @dataclass(frozen=True)
@@ -670,9 +744,7 @@ def rome_margin_change(
     return perturbation.detach()
 
 
-def rome_solver(
-    setting: Setting, protected_keys: torch.Tensor
-) -> AnalyticalSolver:
+def rome_solver(setting: Setting, protected_keys: torch.Tensor) -> AnalyticalSolver:
     contraction = setting.model.transformer.h[MIDDLE_LAYER].mlp.c_proj
     slot_model = pretrained_edits.single_linear_model(
         contraction.weight.shape[0], contraction.weight.shape[1], 'c_proj'
@@ -976,24 +1048,28 @@ def descending_learning_rates(
 
 
 def coordinate_search(
-    setting: Setting,
-    learning_rates: Sequence[float],
-    run: Callable[[float, float], SweepRecord],
+    setting: Setting, grid: SweepGrid, run: Callable[[float, float], SweepRecord]
 ) -> SweepRecord:
     '''The learning rates at `FIRST_STAGE_PENALTY`, from the largest down as
     `descending_learning_rates` runs them, then the other penalties at the
-    learning rate selected among them.'''
+    learning rate selected among them. A grid of one penalty runs its learning
+    rates at that penalty.'''
+    first_penalty = (
+        grid.constraint_values[0]
+        if len(grid.constraint_values) == 1
+        else FIRST_STAGE_PENALTY
+    )
     first_stage = descending_learning_rates(
         setting,
-        learning_rates,
-        lambda learning_rate: run(learning_rate, FIRST_STAGE_PENALTY),
+        grid.learning_rates,
+        lambda learning_rate: run(learning_rate, first_penalty),
     )
     chosen = selected(first_stage, len(setting.edits))
     learning_rate = chosen.hyperparameters['learning rate']
     second_stage = [
         run(learning_rate, penalty)
-        for penalty in PENALTIES
-        if penalty != FIRST_STAGE_PENALTY
+        for penalty in grid.constraint_values
+        if penalty != first_penalty
     ]
     best = selected([*first_stage, *second_stage], len(setting.edits))
     print(f'selected {best.method} [{best.describe_hyperparameters()}]\n', flush=True)
@@ -1001,7 +1077,7 @@ def coordinate_search(
 
 
 def run_penalised_slots(
-    setting: Setting, results: pathlib.Path, slot_set: SlotSet
+    setting: Setting, results: pathlib.Path, grid_of: GridOf, slot_set: SlotSet
 ) -> None:
     problem = slot_problem(setting, slot_set)
     method = f'{slot_set.value}, KL penalty'
@@ -1020,17 +1096,18 @@ def run_penalised_slots(
             penalised_settings(learning_rate, penalty),
         )
 
-    coordinate_search(setting, LEARNING_RATES, run)
+    coordinate_search(setting, grid_of(method), run)
 
 
-def run_ft_l(setting: Setting, results: pathlib.Path) -> None:
+def run_ft_l(setting: Setting, results: pathlib.Path, grid_of: GridOf) -> None:
     '''FT-L of Meng et al. 2022, arXiv:2202.05262v5, Appendix E.1, page 25, read
     on 2026-12-02: Adam on the `c_proj` of one layer against the negative
     log-likelihood of the target, with every weight clamped to within `ε` of its
     unedited value after each step. The paper stops at a loss of 0.03 and here
     the run stops when the margin is met.'''
     problem = slot_problem(setting, SlotSet.MIDDLE)
-    for bound in FT_L_BOUNDS:
+    grid = grid_of(FT_L_METHOD)
+    for bound in grid.constraint_values:
 
         def run(learning_rate: float, bound: float = bound) -> SweepRecord:
             changes = zero_slot_changes(setting, SlotSet.MIDDLE)
@@ -1042,7 +1119,7 @@ def run_ft_l(setting: Setting, results: pathlib.Path) -> None:
             return slot_record(
                 setting,
                 results,
-                'FT-L at c_proj 6',
+                FT_L_METHOD,
                 {'learning rate': learning_rate, 'ε': bound},
                 problem,
                 changes,
@@ -1059,14 +1136,14 @@ def run_ft_l(setting: Setting, results: pathlib.Path) -> None:
                 ),
             )
 
-        descending_learning_rates(setting, FT_L_LEARNING_RATES, run)
+        descending_learning_rates(setting, grid.learning_rates, run)
 
 
 def orthonormal_protected_basis(keys: torch.Tensor) -> torch.Tensor:
     return structured_jacobian.orthonormal_row_space(keys).float()
 
 
-def run_projected(setting: Setting, results: pathlib.Path) -> None:
+def run_projected(setting: Setting, results: pathlib.Path, grid_of: GridOf) -> None:
     '''Each gradient of a slot is projected onto the orthogonal complement of
     the span of its protected keys before the Adam step, and the change is
     projected again after it, because Adam rescales each entry.'''
@@ -1092,6 +1169,8 @@ def run_projected(setting: Setting, results: pathlib.Path) -> None:
             f'free lm_head input directions {unembedding_complement.shape[1]}',
             flush=True,
         )
+
+        method = f'projected gradient, {slot_set.value}'
 
         def run(learning_rate: float) -> SweepRecord:
             changes = zero_slot_changes(setting, slot_set)
@@ -1126,7 +1205,7 @@ def run_projected(setting: Setting, results: pathlib.Path) -> None:
             return slot_record(
                 setting,
                 results,
-                f'projected gradient, {slot_set.value}',
+                method,
                 {'learning rate': learning_rate},
                 problem,
                 changes,
@@ -1135,10 +1214,10 @@ def run_projected(setting: Setting, results: pathlib.Path) -> None:
                 penalised_settings(learning_rate, 0.0),
             )
 
-        descending_learning_rates(setting, LEARNING_RATES, run)
+        descending_learning_rates(setting, grid_of(method).learning_rates, run)
 
 
-def run_schedule(setting: Setting, results: pathlib.Path) -> None:
+def run_schedule(setting: Setting, results: pathlib.Path, grid_of: GridOf) -> None:
     '''The penalty grows tenfold and the learning rate halves every
     `SCHEDULE_INTERVAL` steps, and a run stops once the specification holds and
     the protected divergence is below `PROTECTED_TOLERANCE`. A run reaching the
@@ -1147,14 +1226,16 @@ def run_schedule(setting: Setting, results: pathlib.Path) -> None:
     run takes the full `STEP_LIMIT` steps unless it reaches the tolerance.'''
     for slot_set in SCHEDULE_SLOT_SETS:
         problem = slot_problem(setting, slot_set)
+        method = f'increasing penalty, {slot_set.value}'
+        grid = grid_of(method)
         for initial, learning_rate in itertools.product(
-            SCHEDULE_INITIAL_PENALTIES, SCHEDULE_LEARNING_RATES
+            grid.constraint_values, grid.learning_rates
         ):
             changes = zero_slot_changes(setting, slot_set)
             slot_record(
                 setting,
                 results,
-                f'increasing penalty, {slot_set.value}',
+                method,
                 {'initial learning rate': learning_rate, 'initial λ': initial},
                 problem,
                 changes,
@@ -1222,7 +1303,7 @@ def every_parameter_record(
         SweepRecord(
             sentences=setting.sentences,
             margin=setting.specification.margin,
-            method='all parameters, KL penalty',
+            method=EVERY_PARAMETER_METHOD,
             hyperparameters={'learning rate': learning_rate, 'λ': penalty},
             steps=run.steps,
             steps_to_specification=run.steps_to_specification,
@@ -1236,14 +1317,16 @@ def every_parameter_record(
     )
 
 
-def run_every_parameter(setting: Setting, results: pathlib.Path) -> None:
+def run_every_parameter(
+    setting: Setting, results: pathlib.Path, grid_of: GridOf
+) -> None:
     original = {
         name: parameter.detach().clone()
         for name, parameter in setting.model.named_parameters()
     }
     coordinate_search(
         setting,
-        EVERY_PARAMETER_LEARNING_RATES,
+        grid_of(EVERY_PARAMETER_METHOD),
         lambda learning_rate, penalty: every_parameter_record(
             setting, results, original, learning_rate, penalty
         ),
@@ -1469,12 +1552,14 @@ def main(
     sentences: int,
     margin: float,
     results: pathlib.Path,
+    scope: SweepScope,
 ) -> None:
     torch.manual_seed(0)
+    grid_of = grid_source(scope, results)
     started = time.perf_counter()
     setting = loaded_setting(cache_folder, sentences, margin)
     print(
-        f'part {part.value}, {sentences} protected sentences, '
+        f'part {part.value}, {scope.value} sweep, {sentences} protected sentences, '
         f'{setting.protected_position_count()} positions, margin {margin:g}\n',
         flush=True,
     )
@@ -1482,17 +1567,17 @@ def main(
         case ExperimentPart.ANALYTICAL:
             run_analytical(setting, results)
         case ExperimentPart.EVERY_PARAMETER:
-            run_every_parameter(setting, results)
+            run_every_parameter(setting, results, grid_of)
         case ExperimentPart.LATE_SLOTS:
-            run_penalised_slots(setting, results, SlotSet.LATE)
+            run_penalised_slots(setting, results, grid_of, SlotSet.LATE)
         case ExperimentPart.MIDDLE_SLOT:
-            run_penalised_slots(setting, results, SlotSet.MIDDLE)
+            run_penalised_slots(setting, results, grid_of, SlotSet.MIDDLE)
         case ExperimentPart.FT_L:
-            run_ft_l(setting, results)
+            run_ft_l(setting, results, grid_of)
         case ExperimentPart.PROJECTED:
-            run_projected(setting, results)
+            run_projected(setting, results, grid_of)
         case ExperimentPart.SCHEDULE:
-            run_schedule(setting, results)
+            run_schedule(setting, results, grid_of)
     print(
         f'total {time.perf_counter() - started:.0f} s, peak resident memory of the '
         f'process {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20:.1f} GB\n',
@@ -1510,4 +1595,5 @@ if __name__ == '__main__':
             int(sys.argv[3]),
             float(sys.argv[4]),
             pathlib.Path(sys.argv[5]),
+            SweepScope(sys.argv[6]),
         )
