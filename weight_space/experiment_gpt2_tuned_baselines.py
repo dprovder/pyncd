@@ -89,11 +89,11 @@ STEP_LIMIT = 300
 BATCH_LIMIT = 32
 VALIDATION_PROTECTED_FIRST = 900
 VALIDATION_PROTECTED_COUNT = 50
-SLOT_LEARNING_RATES = (1e-3, 3e-4, 1e-4)
-EVERY_PARAMETER_LEARNING_RATES = (3e-4, 1e-4, 3e-5)
+SLOT_LEARNING_RATES = (1e-3, 3e-4)
+EVERY_PARAMETER_LEARNING_RATES = (1e-4, 3e-5)
 PENALTIES = (0.1, 1.0, 10.0, 100.0)
 FIRST_STAGE_PENALTY = 1.0
-FT_L_LEARNING_RATES = (1e-3, 5e-4, 1e-4)
+FT_L_LEARNING_RATES = (1e-3, 5e-4)
 FT_L_BOUNDS = (5e-4, 2e-3, 1e-2)
 SCHEDULE_LEARNING_RATES = (1e-3,)
 SELECTION_SENTENCES = 150
@@ -224,11 +224,11 @@ class Setting:
     protected: pretrained_edits.TokenSequences
     protected_batches: tuple[torch.Tensor, ...]
     protected_references: tuple[torch.Tensor, ...]
-    held_out: pretrained_edits.TokenSequences
+    held_out_batches: tuple[torch.Tensor, ...]
     held_out_references: tuple[torch.Tensor, ...]
-    validation_protected: pretrained_edits.TokenSequences
+    validation_protected_batches: tuple[torch.Tensor, ...]
     validation_protected_references: tuple[torch.Tensor, ...]
-    validation_held_out: pretrained_edits.TokenSequences
+    validation_held_out_batches: tuple[torch.Tensor, ...]
     validation_held_out_references: tuple[torch.Tensor, ...]
     validation_paraphrases: pretrained_edits.TokenSequences
 
@@ -239,15 +239,15 @@ class Setting:
         return tuple(edit.prompt for edit in self.edits)
 
     def corpus(self) -> surgery.Corpus:
-        return surgery.Corpus(
-            edits=self.edits, protected=self.protected, held_out=self.held_out
-        )
+        '''The edits and protected sentences in the form the tasks of
+        experiment 9 read. Those tasks do not read the held-out sentences.'''
+        return surgery.Corpus(edits=self.edits, protected=self.protected, held_out=())
 
 
 def references_of(
-    model: transformers.GPT2LMHeadModel, sequences: Sequence[torch.Tensor]
+    model: transformers.GPT2LMHeadModel, batches: Sequence[torch.Tensor]
 ) -> tuple[torch.Tensor, ...]:
-    return tuple(pretrained_edits.logits_of(model, sequence) for sequence in sequences)
+    return tuple(batch_logits(model, batch) for batch in batches)
 
 
 def batch_logits(
@@ -271,14 +271,21 @@ def loaded_setting(cache_folder: str, sentences: int, margin: float) -> Setting:
     every_protected = surgery.protected_sentences()
     protected = tokenised(every_protected[:sentences])
     protected_batches = tuned_finetuning.length_batches(protected, BATCH_LIMIT)
-    held_out = tokenised(surgery.held_out_sentences())
-    validation_protected = tokenised(
+    held_out = tuned_finetuning.length_batches(
+        tokenised(surgery.held_out_sentences()), BATCH_LIMIT
+    )
+    validation_protected = tuned_finetuning.length_batches(
+        tokenised(
         every_protected[
             VALIDATION_PROTECTED_FIRST : VALIDATION_PROTECTED_FIRST
             + VALIDATION_PROTECTED_COUNT
         ]
+        ),
+        BATCH_LIMIT,
     )
-    validation_held_out = tokenised(validation_held_out_sentences())
+    validation_held_out = tuned_finetuning.length_batches(
+        tokenised(validation_held_out_sentences()), BATCH_LIMIT
+    )
     return Setting(
         model=model,
         sentences=sentences,
@@ -289,14 +296,12 @@ def loaded_setting(cache_folder: str, sentences: int, margin: float) -> Setting:
         targets=torch.tensor([edit.target for edit in edits]),
         protected=protected,
         protected_batches=protected_batches,
-        protected_references=tuple(
-            batch_logits(model, batch) for batch in protected_batches
-        ),
-        held_out=held_out,
+        protected_references=references_of(model, protected_batches),
+        held_out_batches=held_out,
         held_out_references=references_of(model, held_out),
-        validation_protected=validation_protected,
+        validation_protected_batches=validation_protected,
         validation_protected_references=references_of(model, validation_protected),
-        validation_held_out=validation_held_out,
+        validation_held_out_batches=validation_held_out,
         validation_held_out_references=references_of(model, validation_held_out),
         validation_paraphrases=tokenised(VALIDATION_PARAPHRASES),
     )
@@ -335,15 +340,16 @@ def last_logits(
 
 def divergences_over(
     model: transformers.GPT2LMHeadModel,
-    sequences: Sequence[torch.Tensor],
+    batches: Sequence[torch.Tensor],
     references: Sequence[torch.Tensor],
 ) -> torch.Tensor:
+    '''The divergence at every position of every batch, flattened.'''
     return torch.cat(
         [
             pretrained_edits.next_token_divergence(
-                reference.double(), pretrained_edits.logits_of(model, sequence).double()
-            )
-            for sequence, reference in zip(sequences, references)
+                reference.double(), batch_logits(model, batch).double()
+            ).flatten()
+            for batch, reference in zip(batches, references)
         ]
     )
 
@@ -391,7 +397,9 @@ def measured(setting: Setting) -> MatchedMetrics:
                 reference.double(), edited.double()
             ).sum()
         )
-    held_out = divergences_over(model, setting.held_out, setting.held_out_references)
+    held_out = divergences_over(
+        model, setting.held_out_batches, setting.held_out_references
+    )
     return MatchedMetrics(
         edits_met=int(
             (
@@ -413,14 +421,14 @@ def measured(setting: Setting) -> MatchedMetrics:
         validation_protected_mean_divergence=float(
             divergences_over(
                 model,
-                setting.validation_protected,
+                setting.validation_protected_batches,
                 setting.validation_protected_references,
             ).mean()
         ),
         validation_held_out_mean_divergence=float(
             divergences_over(
                 model,
-                setting.validation_held_out,
+                setting.validation_held_out_batches,
                 setting.validation_held_out_references,
             ).mean()
         ),
@@ -1139,6 +1147,19 @@ def run_ft_l(setting: Setting, results: pathlib.Path, grid_of: GridOf) -> None:
         descending_learning_rates(setting, grid.learning_rates, run)
 
 
+def without_fixed_unembedding(
+    changes: SlotChanges, unembedding_complement: torch.Tensor
+) -> SlotChanges:
+    '''The changes without the change of `lm_head` when the protected keys of
+    `lm_head` span every input direction, so that the projection holds it at
+    zero.'''
+    if unembedding_complement.shape[1] > 0:
+        return changes
+    return SlotChanges(
+        layer=changes.layer, contraction=changes.contraction, unembedding=None
+    )
+
+
 def orthonormal_protected_basis(keys: torch.Tensor) -> torch.Tensor:
     return structured_jacobian.orthonormal_row_space(keys).float()
 
@@ -1173,7 +1194,9 @@ def run_projected(setting: Setting, results: pathlib.Path, grid_of: GridOf) -> N
         method = f'projected gradient, {slot_set.value}'
 
         def run(learning_rate: float) -> SweepRecord:
-            changes = zero_slot_changes(setting, slot_set)
+            changes = without_fixed_unembedding(
+                zero_slot_changes(setting, slot_set), unembedding_complement
+            )
             changes.contraction.register_hook(
                 lambda gradient: (
                     tuned_finetuning.removed_protected_component_of_contraction(
