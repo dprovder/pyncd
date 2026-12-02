@@ -84,6 +84,12 @@ Four experiments in `weight_space/` tested section 5. Each has a validator and a
 
 The feasibility check decides whether the closed-form edit exists. At the unembedding it holds up to 100 protected sentences (985 positions) and fails from 150 sentences, where the keys reach rank 768. Where it holds, the closed form makes all five edits with a drift of 3.3e-10 on the protected outputs, and no fine-tuning run matched that drift. A ROME-style edit at the MLP output projection of layer 6 generalises to 15 of 15 paraphrases, and protecting 200 sentences lowers the held-out KL divergence from 0.18 to 3.8e-3. The structured solver takes 1.1 s at the MLP output projection, where LSQR stops after 319 s at a relative residual of 3.4e-4. At the full unembedding of 50257 tokens the structured solver takes 2.6 s and LSQR runs out of memory. Fine-tuning every parameter made none of the five edits in 20 steps, and that baseline is under-tuned.
 
+## 9. The two-layer edit of GPT-2 small
+
+[[2026-12-02 Two-Layer Edits of GPT-2]] edits the feed-forward output projection of layer 11 or layer 6 where the closed-form edit at the unembedding is infeasible or poorly conditioned. The closed form at the unembedding stops existing between 108 and 110 protected sentences. With 150 protected sentences it can change nothing. A projected Gauss–Newton step at either upstream layer then makes all five edits and all fifteen paraphrases. Computed in float64, the largest change of a protected logit over all 1446 protected positions is 1.7e-13 at layer 11 and 2.7e-13 at layer 6, where the change passes through five attention layers. Near the feasibility threshold, at 108 sentences, the upstream step generalises to 15 of 15 paraphrases against 12 of 15 for the closed form, with half its weight change. Fine-tuning the same two slots never kept the protected logits, which moved by 0.23 to 0.95.
+
+The planner of [[2026-12-02 Composing Edit Solvers]] does not scale to a GPT-2 projection, because its Jacobian would hold about 2.4 million rows. A factored step solves a 155 by 155 system in its place. The correction at the unembedding fails when it fits all 50257 logits, with a weight change of 113 to 965, because the upstream step moves the unwatched logits and the correction can only reach them through keys that lie about 1% outside the protected span. Fitting the target token and the 30 highest-ranked tokens instead makes the correction close to zero.
+
 ## See also
 
 - [[Backpropagation]] — `grab_parameters` and the tape slots of a parametrised model

@@ -354,3 +354,71 @@ def parameter_change_norm(reference: torch.nn.Module, edited: torch.nn.Module) -
                      for reference_parameter, edited_parameter
                      in zip(reference.parameters(), edited.parameters())) ** 0.5)
 
+
+
+@dataclass(frozen=True)
+class LastBlockPositions:
+    '''The residual stream entering `ln_f` and the keys of the `c_proj` of the
+    last block, one row per position. The logits at these positions depend on
+    that `c_proj` and on `lm_head` only through these two arrays.'''
+    streams: torch.Tensor
+    keys: torch.Tensor
+
+
+def last_block_positions(model: transformers.GPT2LMHeadModel,
+                         sequences: TokenSequences) -> LastBlockPositions:
+    last_layer = model.config.n_layer - 1
+    return LastBlockPositions(
+        streams=torch.cat([captured_input_of(model, model.transformer.ln_f, sequence)
+                           for sequence in sequences]),
+        keys=torch.cat([contraction_keys(model, last_layer, sequence)
+                        for sequence in sequences]))
+
+
+@dataclass(frozen=True)
+class TwoSlotFineTuning:
+    '''The changes of the last `c_proj`, `[3072, 768]`, and of `lm_head`, stored
+    as `[v, m]`, and the wall time.'''
+    contraction_change: torch.Tensor
+    unembedding_change: torch.Tensor
+    seconds: float
+
+
+def fine_tuned_last_contraction_and_unembedding(
+        model: transformers.GPT2LMHeadModel, edit_positions: LastBlockPositions,
+        edit_targets: torch.Tensor, protected_positions: LastBlockPositions,
+        settings: FullFineTuningSettings) -> TwoSlotFineTuning:
+    '''Adam on the `c_proj` of the last block and on `lm_head` together, against
+    the loss of `solver_finetuning.penalised_finetuning`: the mean squared error
+    of the edit logits to `edit_targets` plus `penalty` times the mean squared
+    change of every protected logit. The logits are computed from the cached
+    positions, so no step runs the whole model.'''
+    start = time.perf_counter()
+    final_norm = model.transformer.ln_f
+    norm_gain, norm_shift = final_norm.weight.detach(), final_norm.bias.detach()
+    contraction_change = torch.zeros_like(
+        model.transformer.h[-1].mlp.c_proj.weight.detach(), requires_grad=True)
+    unembedding = model.lm_head.weight.detach()
+    trained_unembedding = unembedding.clone().requires_grad_(True)
+
+    def logits_at(positions: LastBlockPositions) -> torch.Tensor:
+        normalised = torch.nn.functional.layer_norm(
+            positions.streams + positions.keys @ contraction_change,
+            norm_gain.shape, norm_gain, norm_shift, final_norm.eps)
+        return normalised @ trained_unembedding.T
+    with torch.no_grad():
+        reference = logits_at(protected_positions)
+    optimiser = torch.optim.Adam([contraction_change, trained_unembedding],
+                                 lr=settings.learning_rate)
+    for _ in range(settings.steps):
+        optimiser.zero_grad()
+        edit_loss = (logits_at(edit_positions) - edit_targets).pow(2).mean()
+        protect_loss = (logits_at(protected_positions) - reference).pow(2).mean()
+        (edit_loss + settings.penalty * protect_loss).backward()
+        optimiser.step()
+    del reference, optimiser
+    gc.collect()
+    return TwoSlotFineTuning(
+        contraction_change=contraction_change.detach(),
+        unembedding_change=(trained_unembedding - unembedding).detach(),
+        seconds=time.perf_counter() - start)
