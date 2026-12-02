@@ -186,6 +186,35 @@ $f()
   a sparse-attention indexer, where the derivative is $0$ a.e. and the decision has to be
   carried as residual rather than differentiated through.
 
+## A slot that crosses a scope boundary is a port, and a port carries a name
+
+`tie_tapes` removes the tape operations and lets the value travel on a wire, so a slot that
+is grabbed without being dropped in the same scope gains a wire on that scope's domain, and a
+slot dropped without being grabbed gains one on its codomain. `ParameterPorts.entering` and
+`ParameterPorts.leaving` are those wires in order, and the order is the order a caller binds
+arguments in, because `pyncd` binds by position.
+
+The order used to be `sorted(uids, key=lambda uid: uid._id)`. `UID._id` is random per process,
+so the parameters of one model came out in a different order in every process, and the port
+carried only the array, with no name to bind by instead. A caller compiling a parametrised
+network and passing `(X, W_1, W_2)` by position computed a different function from the
+original in 6 of 12 processes.
+
+The order is read off the slot's `DynamicName` code form now. `show_grabbed_parameters`
+names every parameter slot after the operator it feeds — `W_{Q}` carries `weight_Q` — so the
+code form *is* the parameter's name. Two slots can share one, because every `Linear` nothing
+named carries `DynamicName('L')`, so a slot also carries an `occurrence` counting how many
+slots of that name `survey` reached before it. `weight_L[3]` is therefore an address and
+`weight_L` is not. An unnamed slot sorts last, by `_id`, and `ParameterPort.code_form`
+reports `None`, so a caller sees that the port has no identity rather than being handed a
+position that looks like one.
+
+The occurrence is stable because `survey` walks the morphism in a fixed order, even though
+the ids it walks are not. `tie_tapes_with_ports` returns the expression beside the ports, so
+a caller does not have to re-derive the order to use it. `para/validate_parameter_ports.py`
+checks the order in two processes, the collision case, the tied-weight case, and that the
+tied expression computes what the untied one did.
+
 ## See also
 
 - [[Outer and Inner Tape Slots]] — the two kinds of slot and the lift of each

@@ -174,6 +174,16 @@ and `deepseek/sparse_expansion.py` do. Without the sort, results reorder between
 the output, sort by a name. A search whose order of candidates came from the random ids
 took between 30 s and 290 s across identical runs until it did.
 
+**Where `_id` stands between a caller and a parameter, sort by the parameter's name.**
+`tie_tapes` turns each tape slot into a port on the domain or codomain of the expression it
+returns, so the sort order of the slots is the order a caller binds arguments in. Sorting
+those ports by `_id` made the parameters of one model come out in a different order in every
+process: binding them by position bound the wrong array to a weight in roughly half of the
+runs, and the ports carried no name at all to bind by instead. The order is read off the
+slot's `DynamicName` code form now, with an occurrence separating two slots sharing a name,
+and `tie_tapes_with_ports` reports the names beside the expression so a caller can bind by
+name. `_id` remains the last key, for a slot nothing named. → [[Para Category]]
+
 **A term is pickled without its cached hash, and a named symbol has the same id in every
 process.** Python salts the hash of a string per process, so a cached structural hash is
 wrong once a term is unpickled elsewhere, and `Term.__getstate__` leaves it out.
