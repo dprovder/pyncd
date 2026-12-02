@@ -18,6 +18,7 @@ Every substantial piece of work on this repository, newest first. See
 | 2026-12-02 | [[2026-12-02 Two-Layer Edits of GPT-2]] | an upstream feed-forward edit of GPT-2 small that keeps every protected output where the unembedding edit is infeasible |
 | 2026-12-02 | [[2026-12-02 Inverse Compiler Audit and Formalism]] | the weight-space results audited by source, the inverse problem formulated as a diagram, and the core types of an inverse compiler |
 | 2026-12-02 | [[2026-12-02 Inverse Compiler Specifications and Synthesis]] | requirement kinds turned into output constraints, one least-norm program over several slots, and the full-vocabulary correction of experiment 10 removed by a margin specification |
+| 2026-12-02 | [[2026-12-02 Inverse Compiler Rules and Architectures]] | pullback rules by operand position, a dual step with no Jacobian, and the same passes run on nine architectures, an unseen composition and GPT-2 small |
 | 2026-12-02 | [[2026-12-02 Affine Slots and Null-Space Edits]] | grabbed slots classified as affine in the output, and the null-space edit written as a morphism of Br |
 | 2026-12-02 | [[2026-12-02 Predicting Edit Interference]] | interference between two null-space edits predicted from their specifications |
 | 2026-12-02 | [[2026-12-02 Completing the Commutative Square]] | weights derived for a model composed with reindexings of its input and output, and the impossible cases labelled |

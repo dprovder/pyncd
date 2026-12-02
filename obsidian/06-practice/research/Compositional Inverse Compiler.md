@@ -362,3 +362,90 @@ Cuts and witness rows are necessary, so an infeasible solve with them is a proof
 - [[2026-12-02 Inverse Compiler Audit and Formalism]]: the session log
 - [[Backpropagation]]: `grab_parameters` and the derivative registry
 - [[Invariants]]: reading a `Broadcasted` by position
+
+## 8. Phase 2: operator rules and architectures
+
+Phase 2 answered items 1 to 5 of the phase 2 list in section 7. The session log is [[2026-12-02 Inverse Compiler Rules and Architectures]].
+
+### 8.1 The rules and their implications
+
+Each rule of `registries/preservation_pullback.py` receives the operation that reads a slot, the operand position of the slot and the degree of every operand in that slot. It returns a `KeyOrthogonality`, which names the operands the key is formed from, the positions of the slot contracted against the key and the positions of the slot that pass to the result. The derivative of the result in the slot is then `K ⊗ I`, with the slot arranged as a matrix whose rows are the contracted positions. `registries/slot_derivative_structure.py` computes `K` from the operands read at one input.
+
+| operator and position | key | implication of key orthogonality | refused when |
+|---|---|---|---|
+| `Linear` weight | the data operand | sufficient | the data operand depends on the slot, is an index, or there are several; the weight is broadcast |
+| `Linear` bias | one at every row | sufficient | as for the weight |
+| `Linear` with no data operand | none: a parameter array | the pullback passes to the readers of its result | |
+| `Einops`, slot at any operand | every other operand, read through its reindexing | sufficient | another operand depends on the slot; the slot is read through a reindexing that is no selection of degree positions; one degree position is read at two positions of the slot |
+| `AdditionOp` summand | one at every row | sufficient | another summand depends on the slot; the slot has a target position |
+| any other operator | | | always, with no implication |
+
+An `Einops` position of the slot is free, and passes to the result, when it is tiled and no other operand reads its degree position. Every other position is contracted against the key. A diagonal of a gain, `x[i_m] γ[i_m]`, is therefore a contraction against `x` at the matched position, and a convolution weight read against a window `View` is a contraction against the window, since `degree_positions_read` counts every degree position read by a row of the reindexing with a stride other than zero. A slot read by several operations, tied weights, has one layout shared by all readers, and its key rows are stacked. A slot read inside a loop block has one reader whose key rows are stacked over the iterations. A refusal from a missing rule carries no implication.
+
+Every rule is sufficient and none is equivalent. The restriction is equivalent only when the reader writes the output and the slot is affine there, which `feasibility_pass` reads off the structure, as phase 1 did.
+
+A slot whose key it reaches, the recurrent weight of an Elman loop or a weight applied twice in sequence, is refused with no implication. The validator measured that a change orthogonal to every key computed with the present weights keeps the protected outputs, to 0 for the recurrent weight and 1.4e-17 for the weight applied twice. The argument is an induction over the order of the reads: the first read keeps its result, so the second read sees its old key, and so on. The restriction is therefore sufficient for those slots too, and the refusal is conservative. The keys then depend on the slot, so the step of section 4 is no longer a linearisation in a fixed basis, and no solver was written for that case.
+
+### 8.2 The evaluator and the step
+
+`torch_compile` maps a `View` to an identity or a broadcast, fails on a strided window and binds no loop counter. `algebra/expression_evaluation.py` extends the evaluator of `notebooks/caching/mamba/evaluate_numerically.py` with a grabbed `Linear` and with offsets added to the result of chosen operations. `J` is the derivative of the watched outputs in those offsets, so no cut of the expression is compiled, and it is formed by batched reverse passes. No derivative rule for `LayerNorm` or `Normalize` was needed, because the step differentiates the evaluated expression with torch, as experiments 9 and 10 did. The derivative registry in `para/` was not changed.
+
+The general step on the feed-forward `W1` equals the phase-1 step to 8.4e-10.
+
+### 8.3 The bottleneck of experiment 7
+
+The structured solver of experiment 7 formed a dense downstream matrix `M` of side `18 m` for `W^{V}`. The dual step forms `J (Ũ Ũᵀ ⊗ I) Jᵀ`, whose side is the number of watched outputs, 6 m here, and never forms `M`. The times below come from one run of `weight_space/experiment_inverse_compiler_architectures.py bottleneck` on a machine whose four cores were shared with other jobs, so only the ratios within a row group are meaningful. Experiment 7's absolute times were 5 to 30 times smaller.
+
+| `W^{V}` | structured | LSQR | dual | dual iterations | change norm, structured and dual |
+|---|---|---|---|---|---|
+| orthogonal, m=48 | 18.3 s | 25.7 s | 1.9 s | 2 | 6.730 and 6.730 |
+| orthogonal, m=128 | 45.1 s | 125.7 s | 4.9 s | 2 | 7.376 and 7.376 |
+| orthogonal, m=256 | 92.1 s | 201.2 s | 5.7 s | 2 | 3.947 and 3.947 |
+| orthogonal, m=512 | 266.2 s | 334.7 s | 56.1 s | 3 | 66.536 and 66.536 |
+| Gaussian, m=48 | 11.6 s | not run | 2.2 s | 4 | 90.630 and 90.630 |
+| Gaussian, m=128 | 32.4 s | not run | 6.1 s | 4 | 73.414 and 73.414 |
+| Gaussian, m=256 | 104.1 s | not run | 38.6 s | 6 | 131.553 and 131.553 |
+| Gaussian, m=512 | 359.3 s | not run | 369.2 s, residual 5.6e-3 | 15, the limit | 1521.3 and 1214.6 |
+
+Every solved row met the edit to 1e-9 or better and kept the protected outputs to 2e-13 or better. The dual change equals the structured change in norm wherever the dual converged, so the key-orthogonal restriction loses nothing on `W^{V}`. The Gaussian case at m=512 has a least-norm change of norm 1521. The damped dual iteration stopped at its limit of fifteen iterations with a residual of 5.6e-3, so the bottleneck is removed for the well-conditioned problems and not for that one.
+
+| `W1`, target shift 0.1 | structured | LSQR | dual | change norm: least norm, dual |
+|---|---|---|---|---|
+| m=48 f=192 | 204.3 s | 31.8 s | 1.6 s | 0.562, 0.784 |
+| m=64 f=256 | 477.7 s | 62.2 s | 2.4 s | 0.762, 1.110 |
+
+The dual is 20 to 26 times faster than LSQR on `W1`, because its normal matrix has one row per watched output. Its change is 40 to 46 percent larger, because the structured and LSQR solvers keep the protected outputs as first-order equality rows over every direction of `W1`, and the dual removes every direction of the protected keys. The dual keeps the protected outputs to every order, 1.6e-15 and 1.8e-15, where the other two keep them to 3e-15 and 3e-14 at a ReLU pattern that the edit does not change. With a target shift of 1.0 at m=48, LSQR stopped in its first step at a relative residual of 0.064 after 3000 iterations, and the dual stopped at its limit of fifteen iterations with an edit residual of 0.28 and a drift of 8.3e-15. Experiment 7 found that this target needs a hidden unit that is inactive at an edit input to switch on, which no Gauss–Newton step reaches.
+
+### 8.4 Solver selection
+
+`algebra/solver_selection.py` registers a cost and memory estimate for three solvers: the closed form when the reader writes the output, the dual with a factorised normal matrix, and the dual by conjugate gradients on matrix-free products with `J`. `select_slot_solver(SolverSizing)` returns the cheapest estimate within a memory budget, 2 GiB by default, with the condition number of the Gram matrix of the projected edit keys. A program built on a key Gram condition above 1e10 carries a limit saying so. Phase 3 can call `select_slot_solver` with a `SolverSizing` it fills from `slot_reading.slot_analysis`.
+
+### 8.5 The architectures
+
+`processing/architecture_independent_passes.py` runs the seven passes of section 3 with the new rules, on the evaluator. The intervention heuristic, `candidate_order`, is the only function that ranks slots, and it holds no operator rule. `weight_space/validate_inverse_compiler_architectures.py` checks the following on small random models, each with a teacher change orthogonal to the protected keys so that an exact solution is known to exist.
+
+| architecture | decision slots | class | result | edit residual | drift |
+|---|---|---|---|---|---|
+| feed-forward | `W1`, `W2` | staged | closed form at `W2` | 4.4e-16 | 6.7e-16 |
+| feed-forward, keys spanning | `W2` | | refused, equivalent, a proof | | |
+| residual network | `W1`, `W3` | staged | dual at `W1` | 4.4e-16 | 4.4e-16 |
+| residual network | output bias | | refused, equivalent, a proof | | |
+| softmax attention | `W^{V}` | linear | dual | 1.9e-11 | 4.4e-16 |
+| softmax attention | `W^{Q}` | staged | dual | 1.0e-14 | 1.3e-15 |
+| linear attention, loop block | `WK` | linear | dual through the loop | 8.9e-15 | 3.6e-15 |
+| linear attention, loop block | `WO` | linear | closed form | 1.8e-15 | 2.7e-15 |
+| convolution through a window `View` | `W1`, `W2` | staged | closed form at `W2` | 8.9e-16 | 1.1e-15 |
+| Elman loop | input weight | staged | dual, read in every iteration | 6.7e-16 | 4.4e-16 |
+| Elman loop | recurrent weight | | refused, no implication | | |
+| tied weight read twice at one key | `T` | staged | dual | 1.8e-15 | 8.9e-16 |
+| weight applied twice in sequence | `T` | | refused, no implication | | |
+| GPT-2 block at small sizes | feed-forward `c_proj`, biased | staged | dual through `ln_f` | 5.6e-10 | 1.5e-16 |
+| GPT-2 block at small sizes | `ln_f` gain | | refused, sufficient, no proof | | |
+| gated convolution into linear attention with a residual | convolution weight | staged | dual | 6.4e-11 | 2.8e-16 |
+| the same | gate and value weights | staged | dual at the gate | 8.9e-12 | 1.3e-14 |
+
+The gated convolution feeding linear attention was composed after the rules of `Linear` and `Einops` were written, and it was solved with no rule written or changed for it.
+
+On GPT-2 small at the last block with `ln_f` and the unembedding, five factual edits each asked the target logit at the last position to exceed the present largest logit by 2 and the 30 highest competitors to keep their values. Twenty protected sentences were kept. The candidates were both `c_proj` weights, `c_fc`, `lm_head` and the feed-forward `c_proj` bias, and the passes chose a dual step at the attention `c_proj` followed by a closed-form correction at `lm_head`. It met the edit to 7.1e-14 and kept the protected logits to 3.6e-13 in float64, with a change of norm 17.1, in 1848 s on the shared machine. With the feed-forward `c_proj` alone the dual met the edit to 1.6e-13 and kept the protected logits to 1.1e-13, with a change of norm 7.5, in 651 s. The runs with `c_proj^{attn}`, `c_fc`, `lm_head` and the bias alone were stopped by the 3000 s limit of the script before they printed. A run of the passes on GPT-2 at these sizes costs about ten minutes per decision set on that machine. Most of the time goes to the full-vocabulary output at every protected sentence, computed once for the keys and again for the verification.
+
+The key Gram condition reported for GPT-2 was 1e33, because the projected edit keys at positions before the last lie almost entirely in the protected span, and the condition was taken over every singular value. A condition taken over the singular values of the watched rows alone would be the useful measure.
