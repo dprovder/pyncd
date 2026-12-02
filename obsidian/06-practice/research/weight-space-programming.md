@@ -56,6 +56,18 @@ The symmetry group of a parametrised model can be derived from the expression, o
 
 Lehmann's networks and the networks of 2611.21449v1 are sparse programs with near-integer weights in the class Tracr compiles. An expression in this package, together with a value for each `Grab` slot, is a representation of such a program that can be drawn, differentiated and compiled.
 
+## 6. The four experiments of 2026-12-02
+
+Four experiments in `weight_space/` tested section 5. Each has a validator and a log, and all four validators pass.
+
+[[2026-12-02 Affine Slots and Null-Space Edits]] classifies each grabbed slot by whether the output is affine in it, reading operands by position. The classifier finds `W2` of the FFN and `W^{V}` and `W^{O}` of attention affine, and `W1`, `W^{Q}` and `W^{K}` nonaffine. The null-space edit, written as a morphism of Br, reaches its targets to about 1e-13 on the affine slots, and the same edit linearised misses by 6.5 to 28.6 on the nonaffine ones. Br has no operator for a matrix inverse or an orthogonalisation, so those two arrays are computed in torch and passed in.
+
+[[2026-12-02 Predicting Edit Interference]] predicts the residual left on the keys of one edit by a second edit to within 3e-15 of the compiled network. Two edits stated as output deltas always commute, even while each destroys the other, so commutation does not detect interference. Two edits stated as targets commute exactly when neither interferes with the other. The package located the slot and its keys, and the prediction itself is linear algebra.
+
+[[2026-12-02 Completing the Commutative Square]] derives the weights of `ψ ∘ f ∘ φ` for flips and shifts of the input and output to within 2e-14, and labels as impossible the cases that a least-squares fit confirms. `reindexing_absorption.absorb` does not reach a weight, because a weight is a `Grab` with no tiled position and the absorption composes plain rearrangements alone, so the weights are transformed directly by position.
+
+[[2026-12-02 Structured Jacobians of Protected Behaviour]] computes the null space of protected behaviour for a slot from the activation and the downstream map, and agrees with the explicit Jacobian to 3.1e-10 or better on five slots. At sizes 48, 192 and 24 the factored form holds 36,864 numbers against 10.6 million and takes 3 ms against about 5 s. Most of the first-order null space of `W^{Q}` is an exact invariance, because a softmax is unchanged when a constant is added to every score of one query.
+
 ## See also
 
 - [[Backpropagation]] — `grab_parameters` and the tape slots of a parametrised model
