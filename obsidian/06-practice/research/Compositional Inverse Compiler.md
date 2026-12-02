@@ -260,6 +260,87 @@ Phase 4, tuned baselines:
 2. LSQR with the structured factor as a preconditioner, from follow-up 2 of [[2026-12-02 Constrained Edits without the Jacobian]].
 3. MEMIT and AlphaEdit run by their own code on the GPT-2 tasks, with the same protected sets.
 
+## Specifications and multi-slot synthesis in phase 3
+
+Claude Opus 5.5, effort 10. The session is logged in [[2026-12-02 Inverse Compiler Specifications and Synthesis]]. `weight_space/validate_inverse_compiler_synthesis.py` checks every claim of this section on small models in float64.
+
+### The specification algebra as rows on the outputs
+
+Write `z` for the outputs of the model at every evaluation point of a specification, stacked into one vector, and `Δz` for their change. Every requirement kind is turned into rows of the form `Σ c·Δz[k] = b` or `Σ c·Δz[k] ≥ b`. The rule of each kind is registered in `weight_space/inverse_compiler/registries/requirement_forms.py`, and `output_constraint_rows.ConstraintRows` holds the rows. Each block of rows carries the implication that relates it to the requirement. An affine requirement gives rows equivalent to it. A convex requirement gives tangent cuts. The feasible set of a convex requirement lies inside each of its tangent cuts, so the cuts are necessary for it.
+
+| kind | feasible set in `z` | linearisation | form | solver class when the outputs are jointly affine |
+|---|---|---|---|---|
+| exact output | `z_p = t_p` at each point | the same equality on `Δz` | affine equality | least-norm linear system |
+| partial output | `z_p[S] = t_p` on the selected entries `S` | the equality on the selected entries | affine equality | least-norm linear system |
+| margin | `z_p[a] - z_p[b] ≥ m` for each competitor `b` | `Δz_p[a] - Δz_p[b] ≥ m - (z_p[a] - z_p[b])` | affine inequality | strictly convex quadratic program |
+| probability | `log Σ exp z_p - z_p[a] ≤ -log q` | the tangent cut of that convex function | convex inequality | convex program by cutting planes |
+| KL divergence | `Σ p log p - p·z_p + log Σ exp z_p ≤ ε` | the tangent cut | convex inequality | convex program by cutting planes |
+| equivariance | `z(g·x) = ρ(g) z(x)` | the same equality on `Δz`, with terms at two points in one row | affine equality | least-norm linear system |
+| preservation on samples | `Δz_p = 0` at each protected point | itself | affine equality | least-norm linear system |
+| preservation on a domain | `Δz = 0` at every point of a linear domain | key orthogonality, or rows at seeded witness points of the domain | domain affine equality | key-orthogonal projection |
+
+The matrix `ρ(g)` of an equivariance is read by applying the output action to the basis vectors. The witness rows of a domain are necessary for the domain requirement, because they sample it.
+
+The conjunction of requirements is the union of their rows. Its form is the most general form among them, and its solver class follows from that form and from whether the outputs are jointly affine in the decision slots. Every class becomes local sequential quadratic programming when the outputs are nonlinear in the slots, and no solver is implemented for that class, so the compiler refuses it with no claim. The implication of a conjunction is computed by `output_constraint_rows.conjunction_implication`. Two equivalent blocks give an equivalent conjunction. An equivalent block beside a sufficient one gives a sufficient conjunction, and an equivalent block beside a necessary one gives a necessary conjunction. A sufficient block beside a necessary one gives no inclusion. A first-order block makes the conjunction first-order.
+
+### Solving the rows of every slot at once
+
+`least_norm_programs` represents each decision slot by a map from its change to `Δz` and the adjoint of that map. The map is the dense Jacobian read by torch, or the key tensored with the identity where the slot's `Linear` writes the output. The least-norm change of all the slots under rows `C Δz (=, ≥) b` has the dual problem of maximising `bᵀy - ½ yᵀ C M Cᵀ y` with `y ≥ 0` on the inequality rows, where `M = Σ_s J_s Π_s J_sᵀ` sums the dual normal matrices of the slots and `Π_s` projects slot `s` off its protected keys. The sum is the parallel composition proposed in section 5.5. The program solves the dual by the active-set method of Lawson and Hanson, adds the 200 most violated rows to its working set in each round, and stops when no row is violated. A working set that has no solution is a subset of the rows, so its infeasibility proves the infeasibility of all of them. The convex kinds are solved by Kelley's cutting planes with the quadratic objective. The cuts are aggregated by their multipliers in each round, as a bundle method aggregates them, because cuts that are close to parallel made the active set stall.
+
+Preservation on samples is written in one of two ways. `ProtectionStrategy.OUTPUT_ROWS` writes it as rows on the outputs, jointly over the slots, and the rows are equivalent to it when the outputs are jointly affine. `ProtectionStrategy.KEY_ORTHOGONAL` projects each slot off its own protected keys. Key orthogonality is equivalent to preservation for one slot that writes the output, and sufficient for several slots, because the protected outputs can also be kept by changes of two slots that cancel. The compiler chooses key orthogonality for a single slot that writes the output, where it needs one row per key in place of one per protected output, and joint rows otherwise.
+
+### The vocabulary model, a small counterpart of experiment 10
+
+The vocabulary network is `x ↦ ReLU(x W1) W2` with 200 outputs, and its protected inputs leave four of the 32 hidden directions free, so an edit at `W2` acts through a small part of the key space as the edit at `lm_head` of experiment 10 did. The edit raises one token at five prompts. The three specifications are the whole target logits, a margin of 2 between the target and every other token, and a lower bound on the target probability equal to the smallest probability the whole target gives it.
+
+| specification | solver class | ‖ΔW2‖ | protected drift | held-out KL | rows |
+|---|---|---|---|---|---|
+| whole target logits | least-norm linear system | 12.239 | 4.7e-13 | 1.3e-1 | every output |
+| margin 2 over every token | strictly convex quadratic program | 10.173 | 3.4e-13 | 6.8e-2 | 19 active, 200 in the working set of 597 |
+| probability at the whole target's value | cutting planes | 8.745 | 3.3e-13 | 5.1e-2 | 3 active cuts |
+
+The margin rows are derived from the specification over the whole vocabulary, and no watched set is chosen by hand. The working set of the active-set method plays the part of the watched set of experiment 10. The result on GPT-2 small is in the next subsection.
+
+### GPT-2 small
+
+GPT2_RESULTS_PLACEHOLDER
+
+### Multi-slot synthesis
+
+The problems below are checked by the validator. Single-slot, sequential and hand-written solutions are compared with the compiled one in each.
+
+| problem | recognised as | strategy | residual | drift | ‖Δθ‖ | comparison |
+|---|---|---|---|---|---|---|
+| joint edit of `x WS + ReLU(x W1) W2` | jointly affine in `{WS, W2}` | joint output rows, summed dual normals | 2.8e-13 | 4.5e-13 | 6.374 | `WS` alone and `W2` alone refused with proofs; per-slot key orthogonality refused as sufficient, not a proof; differs from the stacked closed form written by hand by 3.7e-13 |
+| two edits of `W2` in sequence | two closed forms at one affine output slot | the interference of experiment 2 predicted, then the conjunction compiled | 2.7e-15 | 5.6e-15 | 3.029 | the second edit run alone leaves a residual of 1.34 on the first, predicted to 5.1e-15; the second edit written by hand to protect the first has the same ‖Δθ‖ |
+| the least-norm edit of `W2` across a ReLU scaling orbit | positive scaling generators of `W1`, `W2` | the balanced gauge | not printed | not printed | not printed | plain least norm differs by 2.88 at held-out inputs across the orbit; the gauge differs by 6.7e-15 over a scaling and a permutation, and equals the balancing by hand |
+| the chain `x W1 W2` | multilinear, a product slot `M = W1 W2` | least norm in `M`, factored back | 4.9e-15 | 1.7e-14 | 4.450 | ‖ΔM‖ by hand 6.356, the product agrees to 2.4e-15; `W1` alone solved with the same ‖Δθ‖; `W2` alone refused with a proof; a random teacher has ‖Δθ‖ 5.369 |
+
+The balanced gauge rescales each positive-scaling generator to the point of its orbit where the squared norms on the two sides are equal, `s⁴ = Σ‖input side‖² / Σ‖output side‖²`, solves there, and carries the change back by the inverse scale. The edited function is then the same at every point of the orbit, and the least-norm objective in the gauge is a symmetry-invariant weighted norm. The scaling directions change no output, to 2.2e-16, and the step has no component along them, to 1.4e-17. Permutations need no gauge, because the norm is invariant under them.
+
+The product slot is a change of variables. The problem in `M` drops the rank constraint `rank M ≤ r` for the hidden size `r`, so it is necessary for the problem in `(W1, W2)`, and equivalent when the least-norm `M` has rank at most `r`. `multi_slot_synthesis.factored_product` factors the change by keeping the second factor, keeping the first, or by aligned singular vectors.
+
+### Refusals and their implications
+
+| case | ground | implication | proof |
+|---|---|---|---|
+| the two-branch network with both slots over-protected | output rows infeasible | equivalent | yes |
+| vocabulary margin with protected keys spanning the key space | output rows infeasible | equivalent | yes |
+| vocabulary probability with protected keys spanning | output rows infeasible | necessary, through the cuts | yes |
+| the chain with protected inputs spanning | output rows infeasible | necessary, through the rank relaxation | yes |
+| the chain whose least-norm product exceeds the hidden rank | product rank exceeded | none | no, and a teacher meets every requirement with ‖Δθ‖ 10.744 |
+| a margin on outputs nonlinear in `W1` | no solver for the problem class | none | no |
+
+### Which guarantees compose
+
+Preservation composes sequentially and in parallel. Section 5.5 gives the sequential argument, and the parallel one follows because the joint rows hold every protected output.
+
+Reaching the target and least norm compose in parallel for slots on which the outputs are jointly affine, through the sum of the dual normal matrices. Neither composes sequentially. For two closed-form edits of one affine output slot the interference is predicted exactly from the specifications alone, and `program_composition.compose_in_sequence` compiles the conjunction in place of the second edit when the prediction is nonzero.
+
+Per-slot key orthogonality composed in parallel is sufficient for preservation, and joint rows are equivalent to it. A refusal under per-slot key orthogonality is therefore not a proof, and the validator has a case where it is refused and the joint rows succeed.
+
+Cuts and witness rows are necessary, so an infeasible solve with them is a proof and a feasible solve is checked by running the model. Disjunction is not implemented. It would need a union of feasible sets, which is nonconvex, and a branch for each disjunct.
+
 ## See also
 
 - [[weight-space-programming]]: the survey and the ten experiments

@@ -9,10 +9,17 @@ those four. The fourth, sixth and seventh read the weights and the inputs named
 by the specification, and `compile_inverse_problem` runs all seven. A pass that
 finds the state already holding a refusal returns it unchanged.
 
-The solvers are those of experiments 1, 8 and 10 of 2026-12-02: the closed-form
-edit orthogonal to the protected keys at the affine output slot, and the
-projected Gauss–Newton step of `weight_space.inverse_compiler.algebra.factored_slot_step`
-at an upstream slot followed by the closed-form correction.
+The solvers of phase 1 are those of experiments 1, 8 and 10 of 2026-12-02: the
+closed-form edit orthogonal to the protected keys at the affine output slot, and
+the projected Gauss–Newton step of
+`weight_space.inverse_compiler.algebra.factored_slot_step` at an upstream slot
+followed by the closed-form correction. Phase 3 adds three. Outputs jointly affine
+in the decision slots, under any conjunction of requirement kinds, go to
+`weight_space.inverse_compiler.algebra.specification_programs`, which derives a
+linear system, a quadratic program or a cutting-plane program from the forms. A
+chain of `Linear` weights whose product is a slot goes to the closed form in the
+product, factored back. The objective of least norm in the balanced gauge wraps
+any program so that it runs at the balanced point of every positive-scaling orbit.
 
 The note is `obsidian/06-practice/research/Compositional Inverse Compiler.md`.
 '''
@@ -23,11 +30,16 @@ from typing import Protocol
 
 import torch
 
+import weight_space.algebra.joint_slot_degree as joint_slot_degree
 import weight_space.algebra.solver_execution as solver_execution
 import weight_space.algebra.solver_plan as solver_plan
 import weight_space.algebra.structured_jacobian as structured_jacobian
+import weight_space.algebra.symmetry_derivation as symmetry_derivation
 import weight_space.inverse_compiler.algebra.factored_slot_step as factored_slot_step
+import weight_space.inverse_compiler.algebra.least_norm_programs as least_norm_programs
+import weight_space.inverse_compiler.algebra.multi_slot_synthesis as multi_slot_synthesis
 import weight_space.inverse_compiler.algebra.problem_classification as problem_classification
+import weight_space.inverse_compiler.algebra.specification_programs as specification_programs
 import weight_space.inverse_compiler.data_structure.inverse_problem as inverse_problem
 import weight_space.inverse_compiler.data_structure.solution_program as solution_program
 import weight_space.inverse_compiler.registries.requirement_forms as requirement_forms
@@ -37,6 +49,7 @@ UNCHANGED_RELATIVE_RESIDUAL = 1.0 - 1e-6
 CONSISTENT_RELATIVE_RESIDUAL = 1e-8
 VERIFIED_EDIT_RESIDUAL = 1e-8
 VERIFIED_DRIFT = 1e-10
+VERIFIED_CONVEX_VIOLATION = 1e-6
 WITNESS_SEED = 0
 FRESH_DOMAIN_SEED = 1
 NORM_PRESERVING_KINDS = (symmetry_rules.GroupKind.PERMUTATION.value,
@@ -45,6 +58,10 @@ NORM_PRESERVING_KINDS = (symmetry_rules.GroupKind.PERMUTATION.value,
 Implication = solution_program.Implication
 Source = solution_program.AssumptionSource
 Scope = solution_program.GuaranteeScope
+SolverKind = solution_program.SolverKind
+Ground = solution_program.RefusalGround
+Strategy = specification_programs.ProtectionStrategy
+SolverClass = requirement_forms.SolverClass
 
 
 class PassSemantics(Enum):
@@ -91,6 +108,7 @@ class CompilationState:
     symmetry_actions: dict[str, tuple[problem_classification.SymmetryAction, ...]] | None = None
     slot_analyses: tuple[problem_classification.SlotAnalysis, ...] | None = None
     classification: problem_classification.ProblemClassification | None = None
+    solver_class: requirement_forms.SolverClass | None = None
     compiled: solver_plan.ParametrisedModel | None = None
     feasibility: tuple[KeyFeasibility, ...] = ()
     result: solution_program.CompilationResult | None = None
@@ -328,8 +346,11 @@ class ReformulationPass:
                                      for preservation in specification.preservations),
             problem_class=problem_classification.problem_class_of(
                 state.dependence, state.slot_analyses, forms))
-        return state.recorded(self, classification.problem_class.name,
-                              classification=classification)
+        solver_class = requirement_forms.solver_class_of(
+            (*forms, *classification.preservation_forms), is_jointly_affine(state))
+        return state.recorded(self, f'{classification.problem_class.name}, '
+                                    f'{solver_class.name}',
+                              classification=classification, solver_class=solver_class)
 
 
 def common_assumptions(state: CompilationState) -> tuple[solution_program.Assumption, ...]:
@@ -467,6 +488,333 @@ def staged_program(state: CompilationState, upstream: str,
         execute=execute)
 
 
+def is_jointly_affine(state: CompilationState) -> bool:
+    return state.dependence.dependence in (joint_slot_degree.JointDependence.JOINTLY_AFFINE,
+                                           joint_slot_degree.JointDependence.CONSTANT)
+
+
+PHASE_ONE_KINDS = (inverse_problem.ExactOutputEquality, inverse_problem.PreservationOnSamples,
+                   inverse_problem.PreservationOnDomain)
+
+
+def needs_output_rows(state: CompilationState) -> bool:
+    '''Whether a jointly affine problem leaves the closed form of phase 1: more
+    than one decision slot, no slot writing the output, or a kind of requirement
+    other than exact equality and preservation.'''
+    specification = state.problem.specification
+    output = state.classification.affine_output_slot()
+    return (len(state.problem.decision_slots) > 1 or output is None
+            or not all(isinstance(entry, PHASE_ONE_KINDS) for entry in (
+                *specification.requirements, *specification.preservations)))
+
+
+def absorbed_keys(state: CompilationState, slot_name: str, strategy: Strategy,
+                  weights: inverse_problem.SlotWeights) -> torch.Tensor | None:
+    '''The keys a slot's change is made orthogonal to: those over every protected
+    domain, and those at the protected samples when the strategy writes them as
+    keys.'''
+    analysis = state.analysis_of(slot_name)
+    rows = []
+    for preservation in state.problem.specification.preservations:
+        match preservation:
+            case inverse_problem.PreservationOnSamples(inputs=inputs) if (
+                    strategy is Strategy.KEY_ORTHOGONAL):
+                rows.append(solver_plan.slot_keys(state.compiled, slot_name, inputs, weights))
+            case inverse_problem.PreservationOnDomain() if analysis.key_is_model_input:
+                rows.append(preservation.domain_basis)
+            case inverse_problem.PreservationOnDomain():
+                rows.append(solver_plan.slot_keys(
+                    state.compiled, slot_name, requirement_forms.domain_witnesses(preservation),
+                    weights))
+    return torch.cat(rows).double() if rows else None
+
+
+def protection_implication(state: CompilationState, strategy: Strategy) -> Implication:
+    '''How the protection written into the slot maps relates to the preservation
+    requirements. Rows on the outputs are equivalent for jointly affine outputs.
+    Keys are equivalent for one slot whose `Linear` writes the output, with a
+    domain read at the model input. Keys of several slots, each kept alone, are
+    sufficient, and keys of a domain read at witnesses are necessary.'''
+    preservations = state.problem.specification.preservations
+    slots = sorted(state.problem.decision_slots)
+    by_keys = [preservation for preservation in preservations
+               if isinstance(preservation, inverse_problem.PreservationOnDomain)
+               or (isinstance(preservation, inverse_problem.PreservationOnSamples)
+                   and strategy is Strategy.KEY_ORTHOGONAL)]
+    if not by_keys:
+        return Implication.EQUIVALENT
+    if any(isinstance(preservation, inverse_problem.PreservationOnDomain)
+           and not state.analysis_of(slot).key_is_model_input
+           for preservation in by_keys for slot in slots):
+        return Implication.NECESSARY
+    only = state.analysis_of(slots[0])
+    if len(slots) == 1 and only.is_affine_at_output and only.downstream_is_identity:
+        return Implication.EQUIVALENT
+    return Implication.SUFFICIENT
+
+
+def row_entries(state: CompilationState, strategy: Strategy) -> tuple[object, ...]:
+    specification = state.problem.specification
+    return (*specification.requirements,
+            *(preservation for preservation in specification.preservations
+              if specification_programs.is_written_as_rows(preservation, strategy)))
+
+
+def solved_rows(state: CompilationState, weights: inverse_problem.SlotWeights,
+                strategy: Strategy) -> specification_programs.SpecificationSolve:
+    layout = specification_programs.layout_of(state.compiled, weights,
+                                              row_entries(state, strategy))
+    forms = [specification_programs.SlotMapForm(
+        slot_name=slot,
+        writes_output=(state.analysis_of(slot).is_affine_at_output
+                       and state.analysis_of(slot).downstream_is_identity),
+        protected_keys=absorbed_keys(state, slot, strategy, weights))
+        for slot in sorted(state.problem.decision_slots)]
+    return specification_programs.solve_specification(
+        layout, specification_programs.decision_slot_maps(state.compiled, weights, layout,
+                                                          forms),
+        protection_implication(state, strategy))
+
+
+SOLVER_KIND_OF_CLASS = {
+    SolverClass.LEAST_NORM_LINEAR_SYSTEM: SolverKind.LEAST_NORM_OUTPUT_ROWS,
+    SolverClass.KEY_ORTHOGONAL_PROJECTION: SolverKind.LEAST_NORM_OUTPUT_ROWS,
+    SolverClass.STRICTLY_CONVEX_QUADRATIC_PROGRAM: SolverKind.ACTIVE_SET_QUADRATIC_PROGRAM,
+    SolverClass.CONVEX_PROGRAM_BY_CUTTING_PLANES: SolverKind.CUTTING_PLANE_PROGRAM}
+
+
+def solve_evidence(solved: specification_programs.SpecificationSolve
+                   ) -> tuple[tuple[str, float], ...]:
+    return (('largest row violation', solved.solve.largest_violation),
+            ('remaining convex violation', solved.remaining_violation),
+            ('working rows', float(solved.solve.working_rows)),
+            ('total rows', float(solved.solve.total_rows)),
+            ('cut rounds', float(solved.cut_rounds)),
+            *((f'active {label}', float(count))
+              for label, count in sorted(solved.solve.active_counts.items())))
+
+
+def rows_refusal(solved: specification_programs.SpecificationSolve,
+                 reason: str) -> solution_program.Refusal:
+    if not solved.solve.is_feasible:
+        return solution_program.Refusal(
+            Ground.OUTPUT_ROWS_INFEASIBLE,
+            f'{reason}: a working set of {solved.solve.working_rows} of '
+            f'{solved.solve.total_rows} rows is violated by '
+            f'{solved.solve.largest_violation:.2e} at its least-norm solution',
+            solved.implication, solve_evidence(solved))
+    return solution_program.Refusal(
+        Ground.PROGRAM_NOT_CONVERGED,
+        f'{reason}: the convex constraints are still violated by '
+        f'{solved.remaining_violation:.2e} after {solved.cut_rounds} rounds of cuts',
+        None, solve_evidence(solved))
+
+
+def protection_strategy_of(state: CompilationState) -> Strategy:
+    '''Key orthogonality for one slot whose `Linear` writes the output, where it is
+    equivalent to the preservation and needs one row per key in place of one per
+    protected output, and rows on the outputs otherwise.'''
+    output = state.classification.affine_output_slot()
+    if output is not None and state.problem.decision_slots == {output.slot_name}:
+        return Strategy.KEY_ORTHOGONAL
+    return Strategy.OUTPUT_ROWS
+
+
+def output_rows_program(state: CompilationState, strategy: Strategy | None = None
+                        ) -> solution_program.CompilationResult:
+    '''The least-norm change of every decision slot together under the rows of every
+    requirement, which is the parallel composition of the slots through the sum
+    of their dual normal matrices.'''
+    chosen = protection_strategy_of(state) if strategy is None else strategy
+    slots = sorted(state.problem.decision_slots)
+    weights = ordered_weights(state.compiled, state.problem.weights)
+    solved = solved_rows(state, weights, chosen)
+    if not solved.is_solved():
+        return rows_refusal(solved, f'the {solved.solver_class.value} over {slots}')
+
+    def execute(given: inverse_problem.SlotWeights) -> inverse_problem.SlotWeights:
+        ordered = ordered_weights(state.compiled, given)
+        changes = solved_rows(state, ordered, chosen).changes
+        return ordered | {slot: ordered[slot] + changes[slot] for slot in slots}
+
+    is_cut = solved.solver_class is SolverClass.CONVEX_PROGRAM_BY_CUTTING_PLANES
+    protection = protection_implication(state, chosen)
+    return solution_program.SolutionProgram(
+        steps=(solution_program.ProgramStep(
+            ', '.join(slots), SOLVER_KIND_OF_CLASS[solved.solver_class],
+            f'the output is {state.dependence.dependence.value} in {slots}, so the rows of '
+            f'every requirement are {solved.solver_class.value}; '
+            f'{solved.solve.working_rows} of {solved.solve.total_rows} rows were needed and '
+            f'{sum(solved.solve.active_counts.values())} are active'),),
+        assumptions=(
+            solution_program.Assumption(
+                f'the output is {state.dependence.dependence.value} in {slots}, so the '
+                f'derivative of the outputs in each slot is the same at every weight',
+                Source.EXPRESSION_RULE),
+            solution_program.Assumption(
+                'the derivative of each slot is read by torch from the compiled '
+                'expression, or as the key tensored with the identity where the slot\'s '
+                'Linear writes the output', Source.LINEAR_ALGEBRA),
+            solution_program.Assumption(
+                f'a row holds when it is violated by at most '
+                f'{least_norm_programs.FEASIBILITY_RELATIVE_TOLERANCE} times one plus the '
+                f'largest bound', Source.NUMERICAL_OBSERVATION),
+            solution_program.Assumption(
+                'the requirements and the protected inputs are given',
+                Source.SUPPLIED_SPECIFICATION)),
+        guarantees=(
+            solution_program.Guarantee(
+                'every requirement holds at its points' + (
+                    f', each convex one to {specification_programs.CONVEX_TOLERANCE}'
+                    if is_cut else ''),
+                Scope.SAMPLED_INPUTS_EXACT, Implication.EQUIVALENT),
+            solution_program.Guarantee(
+                f'every protected output is kept: {chosen.value}',
+                (Scope.WHOLE_DOMAIN_EXACT if any(
+                    isinstance(preservation, inverse_problem.PreservationOnDomain)
+                    for preservation in state.problem.specification.preservations)
+                 and protection is Implication.EQUIVALENT else Scope.SAMPLED_INPUTS_EXACT),
+                protection),
+            solution_program.Guarantee(
+                f'the change has the least norm over {slots} together among the changes '
+                f'meeting the rows', Scope.SAMPLED_INPUTS_EXACT,
+                solved.implication or Implication.FIRST_ORDER)),
+        limits=('one model output',
+                *(('the least norm holds up to the convex tolerance, since every cut '
+                   'contains the feasible set',) if is_cut else ()),
+                *symmetry_limits(state, slots)),
+        execute=execute)
+
+
+def product_slot_of(state: CompilationState) -> joint_slot_degree.ProductSlot | None:
+    '''The product slot of the chain of `Linear`s ending at the output, when its
+    weights are the decision slots and each is a matrix.'''
+    try:
+        product = joint_slot_degree.product_slot_of_linear_chain(
+            state.parametrised.graph, state.parametrised.output)
+    except joint_slot_degree.NotALinearChain:
+        return None
+    if (frozenset(product.slot_names) != state.problem.decision_slots
+            or len(product.slot_names) != 2
+            or any(state.problem.weights[name].dim() != 2 for name in product.slot_names)):
+        return None
+    return product
+
+
+@dataclass(frozen=True, eq=False)
+class ProductSolve:
+    solved: specification_programs.SpecificationSolve
+    factored: multi_slot_synthesis.FactoredProduct | None
+
+
+def solved_product(state: CompilationState, product: joint_slot_degree.ProductSlot,
+                   weights: inverse_problem.SlotWeights) -> ProductSolve:
+    '''The least-norm change `ΔM` of the product `M = W1 W2`, whose key is the key
+    of the first `Linear` and whose result is the output, and its factors.'''
+    first, second = product.slot_names
+    layout = specification_programs.layout_of(state.compiled, weights,
+                                              row_entries(state, Strategy.KEY_ORTHOGONAL))
+    protected = absorbed_keys(state, first, Strategy.KEY_ORTHOGONAL, weights)
+    keys = solver_plan.slot_keys(state.compiled, first, layout.points, weights).double()
+    basis = specification_programs.orthonormal_basis(protected)
+    projected = specification_programs.projected_off(keys, basis)
+    shape = (weights[first].shape[0], weights[second].shape[1])
+    slot_map = least_norm_programs.key_kronecker_slot_map(
+        'product', keys, projected, shape[1], shape)
+    solved = specification_programs.solve_specification(layout, (slot_map,),
+                                                         Implication.EQUIVALENT)
+    if not solved.is_solved():
+        return ProductSolve(solved=solved, factored=None)
+    return ProductSolve(solved=solved, factored=multi_slot_synthesis.factored_product(
+        weights[first].double(), weights[second].double(), solved.changes['product']))
+
+
+def product_slot_program(state: CompilationState, product: joint_slot_degree.ProductSlot
+                         ) -> solution_program.CompilationResult:
+    '''The joint problem over the weights of a chain, which is multilinear in them,
+    solved in their product, in which the output is affine. Dropping the rank
+    bound of the product relaxes the problem, so the product problem is necessary
+    for the joint one, and equivalent to it when the solution has a rank within
+    the hidden size.'''
+    first, second = product.slot_names
+    weights = ordered_weights(state.compiled, state.problem.weights)
+    outcome = solved_product(state, product, weights)
+    if outcome.factored is None:
+        refusal = rows_refusal(outcome.solved, f'the product of {first} and {second}')
+        return replace(refusal, implication=(
+            None if refusal.implication is None else Implication.NECESSARY))
+    factored = outcome.factored
+    if not factored.is_exact():
+        return solution_program.Refusal(
+            Ground.PRODUCT_RANK_EXCEEDED,
+            f'the least-norm product has rank {factored.product_rank}, above the hidden size '
+            f'{factored.hidden_size}, so no factors of the chain give it; a product of lower '
+            f'rank may meet the requirements, and no rule here decides it',
+            None, (('product rank', float(factored.product_rank)),
+                   ('hidden size', float(factored.hidden_size))))
+
+    def execute(given: inverse_problem.SlotWeights) -> inverse_problem.SlotWeights:
+        ordered = ordered_weights(state.compiled, given)
+        factors = solved_product(state, product, ordered).factored
+        return ordered | {first: factors.first.to(ordered[first].dtype),
+                          second: factors.second.to(ordered[second].dtype)}
+
+    return solution_program.SolutionProgram(
+        steps=(solution_program.ProgramStep(
+            f'{first} {second}', SolverKind.PRODUCT_SLOT_CLOSED_FORM,
+            f'the output is multilinear in {first} and {second}, which form a chain of '
+            f'Linear weights, and affine in their product; the product is changed by the '
+            f'closed form and split back by {factored.choice.value}'),),
+        assumptions=(
+            solution_program.Assumption(
+                f'the output is the product of the key of {first} with {first} {second}, '
+                f'read from the chain by product_slot_of_linear_chain', Source.EXPRESSION_RULE),
+            solution_program.Assumption(
+                f'the rank of the product is at most the hidden size '
+                f'{factored.hidden_size}, checked at a relative singular value of '
+                f'{multi_slot_synthesis.RANK_RELATIVE_TOLERANCE}',
+                Source.NUMERICAL_OBSERVATION)),
+        guarantees=(
+            solution_program.Guarantee(
+                'every requirement holds at its points and every protected output is kept',
+                weakest_scope(state, [first]), Implication.EQUIVALENT),
+            solution_program.Guarantee(
+                'the product change has the least norm of all product changes meeting the '
+                'rows, so no pair of factors meets them with a smaller change of the product',
+                Scope.SAMPLED_INPUTS_EXACT, Implication.EQUIVALENT)),
+        limits=('the change of the factors is not the least-norm change of the factors',
+                'one model output', 'a chain of two Linear weights without a bias'),
+        execute=execute)
+
+
+def balanced_gauge_program(state: CompilationState, inner: solution_program.SolutionProgram
+                           ) -> solution_program.SolutionProgram:
+    '''`inner` run at the balanced point of every positive-scaling orbit of the
+    derived generators, with the change carried back to the given weights.'''
+    generators = symmetry_derivation.derive_symmetries(state.parametrised.graph)
+    slots = sorted(state.problem.decision_slots)
+
+    def execute(given: inverse_problem.SlotWeights) -> inverse_problem.SlotWeights:
+        ordered = ordered_weights(state.compiled, given)
+        fix = multi_slot_synthesis.balanced_gauge(ordered, generators)
+        edited = inner.execute(fix.canonical)
+        return ordered | {slot: ordered[slot] + fix.carried_back(
+            slot, edited[slot] - fix.canonical[slot]) for slot in slots}
+
+    return replace(
+        inner,
+        steps=(solution_program.ProgramStep(
+            ', '.join(slots), SolverKind.BALANCED_GAUGE,
+            'a derived positive-scaling symmetry acts on a decision slot, and the balanced '
+            'point is the one point of each orbit at which the scaled norms agree'),
+            *inner.steps),
+        guarantees=(*inner.guarantees, solution_program.Guarantee(
+            'the edited function is the same from every point of the positive-scaling '
+            'orbit of the weights', Scope.SAMPLED_INPUTS_EXACT, Implication.EQUIVALENT)),
+        limits=tuple(limit for limit in inner.limits if 'does not preserve' not in limit),
+        execute=execute)
+
+
 def select_solution(state: CompilationState) -> solution_program.CompilationResult:
     classification = state.classification
     problem_class = classification.problem_class
@@ -475,6 +823,11 @@ def select_solution(state: CompilationState) -> solution_program.CompilationResu
         if not isinstance(entry, (inverse_problem.ExactOutputEquality,
                                   inverse_problem.PreservationOnSamples,
                                   inverse_problem.PreservationOnDomain))})
+    product = product_slot_of(state)
+    if product is not None:
+        return product_slot_program(state, product)
+    if is_jointly_affine(state) and needs_output_rows(state):
+        return output_rows_program(state)
     if problem_class in (problem_classification.ProblemClass.CONVEX_IN_SLOTS,
                          problem_classification.ProblemClass.NONCONVEX) or unsupported:
         return solution_program.Refusal(
@@ -540,6 +893,10 @@ class SolverSelectionPass:
 
     def run(self, state: CompilationState) -> CompilationState:
         result = select_solution(state)
+        if (isinstance(result, solution_program.SolutionProgram)
+                and state.problem.specification.objective
+                is inverse_problem.Objective.LEAST_CHANGE_NORM_IN_BALANCED_GAUGE):
+            result = balanced_gauge_program(state, result)
         summary = (result.describe() if isinstance(result, solution_program.SolutionProgram)
                    else f'refused: {result.ground.name}')
         return state.recorded(self, summary, result=result)
@@ -555,14 +912,32 @@ def largest_change(compiled: solver_plan.ParametrisedModel,
                   - compiled.outputs_at(inputs, before)).abs().max())
 
 
+def requirement_violations(state: CompilationState, edited: inverse_problem.SlotWeights
+                           ) -> tuple[tuple[object, float], ...]:
+    '''The violation of every requirement, and of every preservation other than over
+    samples and over a domain, by the model at `edited`, read by running it.'''
+    specification = state.problem.specification
+    entries = (*specification.requirements,
+               *(preservation for preservation in specification.preservations
+                 if not isinstance(preservation, (inverse_problem.PreservationOnSamples,
+                                                  inverse_problem.PreservationOnDomain))))
+    if not entries:
+        return ()
+    layout = specification_programs.layout_of(
+        state.compiled, ordered_weights(state.compiled, state.problem.weights), entries)
+    return tuple(zip(entries, specification_programs.entry_violations(
+        state.compiled, layout, edited)))
+
+
 def measured(state: CompilationState,
              edited: inverse_problem.SlotWeights) -> VerificationReport:
     compiled = state.compiled
     original = ordered_weights(compiled, state.problem.weights)
-    inputs, targets = edit_inputs_and_targets(state.problem)
-    edit_residual = max((float((target.reshape(-1) - compiled.output_at(model_inputs, edited)
-                                .reshape(-1)).abs().max())
-                         for model_inputs, target in zip(inputs, targets)), default=0.0)
+    violations = requirement_violations(state, edited)
+    edit_residual = max((violation for _, violation in violations), default=0.0)
+    requirements_hold = all(
+        violation <= (VERIFIED_CONVEX_VIOLATION if requirement_forms.rule_of(entry).is_cut
+                      else VERIFIED_EDIT_RESIDUAL) for entry, violation in violations)
     sampled = [model_inputs for preservation in state.problem.specification.preservations
                if isinstance(preservation, inverse_problem.PreservationOnSamples)
                for model_inputs in preservation.inputs]
@@ -577,8 +952,7 @@ def measured(state: CompilationState,
         domain_drift=domain_drift,
         change_norm=float(sum((edited[name] - original[name]).pow(2).sum()
                               for name in original)) ** 0.5,
-        holds=(edit_residual <= VERIFIED_EDIT_RESIDUAL
-               and protected_drift <= VERIFIED_DRIFT
+        holds=(requirements_hold and protected_drift <= VERIFIED_DRIFT
                and (domain_drift is None or domain_drift <= VERIFIED_DRIFT)))
 
 

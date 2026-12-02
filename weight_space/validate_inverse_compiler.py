@@ -274,9 +274,9 @@ def check_probability_refusal() -> dict[str, bool]:
     refusal = state.result
     holds = (state.classification.problem_class is ProblemClass.CONVEX_IN_SLOTS
              and isinstance(refusal, solution_program.Refusal)
-             and refusal.ground is solution_program.RefusalGround.NO_SOLVER_FOR_PROBLEM_CLASS
-             and not refusal.proves_infeasibility())
-    return report('probability bound classified convex and not solved', holds,
+             and refusal.ground is solution_program.RefusalGround.OUTPUT_ROWS_INFEASIBLE
+             and refusal.proves_infeasibility())
+    return report('probability bound at W2 with keys spanned refused, a proof', holds,
                   f'{state.classification.problem_class.name}, {refusal.ground.name}, '
                   f'proof {refusal.proves_infeasibility()}')
 

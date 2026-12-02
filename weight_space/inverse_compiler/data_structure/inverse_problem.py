@@ -36,6 +36,9 @@ class RequirementKind(Enum):
 
 class Objective(Enum):
     LEAST_CHANGE_NORM = 'least Frobenius norm of the change of the decision slots'
+    LEAST_CHANGE_NORM_IN_BALANCED_GAUGE = ('least Frobenius norm of the change, measured at '
+                                           'the balanced point of every positive-scaling '
+                                           'orbit')
 
 
 @dataclass(frozen=True, eq=False)
@@ -127,7 +130,8 @@ class PreservationOnDomain:
 
 type Requirement = (ExactOutputEquality | PartialOutputConstraint | RankingMargin
                     | ProbabilityBound | DistributionalSimilarity | Equivariance)
-type Preservation = PreservationOnSamples | PreservationOnDomain | Equivariance
+type Preservation = (PreservationOnSamples | PreservationOnDomain | Equivariance
+                     | DistributionalSimilarity)
 
 
 @dataclass(frozen=True, eq=False)

@@ -47,6 +47,16 @@ class SolverKind(Enum):
     FACTORED_PROJECTED_GAUSS_NEWTON = ('Gauss–Newton in the dual form, with the change '
                                        'orthogonal to the protected keys')
     CLOSED_FORM_CORRECTION = 'closed-form correction at the affine output slot'
+    LEAST_NORM_OUTPUT_ROWS = ('least-norm change of jointly affine slots under equality '
+                              'rows on the outputs, through the summed dual normal matrices')
+    ACTIVE_SET_QUADRATIC_PROGRAM = ('least-norm change under affine inequality rows on the '
+                                    'outputs, by an active set with row generation')
+    CUTTING_PLANE_PROGRAM = ('least-norm change under convex constraints on the outputs, '
+                             'by quadratic programs on aggregated cuts')
+    PRODUCT_SLOT_CLOSED_FORM = ('least-norm change of the product of a chain of Linear '
+                                'weights, factored back into the chain')
+    BALANCED_GAUGE = ('the edit made at the balanced point of the positive-scaling '
+                      'orbit and carried back')
 
 
 class RefusalGround(Enum):
@@ -55,6 +65,10 @@ class RefusalGround(Enum):
     NO_ISOLATED_DECISION_SLOT = 'no decision slot is read by one Linear at a constant key'
     NO_SOLVER_FOR_PROBLEM_CLASS = 'no solver is registered for the problem class'
     NO_REFORMULATION_RULE = 'no reformulation rule covers a requirement'
+    OUTPUT_ROWS_INFEASIBLE = 'no change of the decision slots satisfies the rows on the outputs'
+    PRODUCT_RANK_EXCEEDED = ('the least-norm product has a rank above the hidden size of '
+                             'the chain')
+    PROGRAM_NOT_CONVERGED = 'the program stopped at its round limit with a constraint violated'
 
 
 @dataclass(frozen=True)
