@@ -78,6 +78,12 @@ Four experiments in `weight_space/` tested section 5. Each has a validator and a
 
 [[2026-12-02 Composing Edit Solvers]] adds a check that decides from the keys whether a closed-form edit exists, and a planner that edits an upstream slot along the directions orthogonal to its protected activations before a closed-form correction at the output slot. The planner meets the targets to 1.4e-11 or better with protected drift under 2e-15 on four of five tasks. It stalls when the target needs inactive ReLU units to switch on, and its weight change and its change at held-out inputs are larger than those of fine-tuning.
 
+## 8. The analyses and edits on the released GPT-2 small
+
+[[2026-12-02 Editing Pretrained GPT-2]] writes GPT-2 small as a pyncd expression and loads the released weights. The compiled expression gives logits within 7.6e-5 of the `transformers` model over all twelve blocks. Each LayerNorm reads the output of the sublayer before it, so the affine slots shrink to the last Linear before each output: the MLP output projection at the block output, and the unembedding at the logits. The derived symmetries are head permutation, the two per-head GL(k) groups and permutation of the MLP hidden units, each carried onto the biases, and each keeps the logits to 7.2e-7 relative in float32. The derivation refuses a rotation of the residual stream, because the LayerNorm gain is elementwise.
+
+The feasibility check decides whether the closed-form edit exists. At the unembedding it holds up to 100 protected sentences (985 positions) and fails from 150 sentences, where the keys reach rank 768. Where it holds, the closed form makes all five edits with a drift of 3.3e-10 on the protected outputs, and no fine-tuning run matched that drift. A ROME-style edit at the MLP output projection of layer 6 generalises to 15 of 15 paraphrases, and protecting 200 sentences lowers the held-out KL divergence from 0.18 to 3.8e-3. The structured solver takes 1.1 s at the MLP output projection, where LSQR stops after 319 s at a relative residual of 3.4e-4. At the full unembedding of 50257 tokens the structured solver takes 2.6 s and LSQR runs out of memory. Fine-tuning every parameter made none of the five edits in 20 steps, and that baseline is under-tuned.
+
 ## See also
 
 - [[Backpropagation]] — `grab_parameters` and the tape slots of a parametrised model

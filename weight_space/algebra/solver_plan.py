@@ -67,6 +67,11 @@ class NoAffineOutputSlot(ValueError):
     pass
 
 
+class NoUpstreamSlot(ValueError):
+    '''The closed form at the output slot is infeasible and the model has no
+    other slot for an iterative step to change.'''
+
+
 @dataclass
 class EvaluationCounter:
     '''Forward or backward passes of one example through the model.'''
@@ -353,6 +358,10 @@ def plan_edit(model: ParametrisedModel, request: EditRequest, weights: SlotWeigh
         (upstream_candidate(model, name, request, weights)
          for name in model.slot_names() if name != output_slot),
         key=lambda candidate: candidate.relative_linearised_residual)
+    if not candidates:
+        raise NoUpstreamSlot(
+            f'the closed form at {output_slot} is infeasible with '
+            f'{feasibility.reason()}, and {output_slot} is the only slot of the model')
     chosen = candidates[0]
     edit_entries = sum(target.numel() for target in request.edit_targets)
     correction = PlanStep(
