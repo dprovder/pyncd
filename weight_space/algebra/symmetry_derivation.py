@@ -220,6 +220,19 @@ def carry_indices(
             state.index_positions[wire][index] = position
 
 
+def reach_every_read_of_slot(state: OrbitState, wiring: ModelWiring,
+                             wire_position: WirePosition) -> None:
+    '''A slot grabbed more than once, a tied weight or a weight applied twice, is
+    one parameter, so a transformation of one of its grabbed wires is a
+    transformation of every other grabbed wire of the slot at the same position.'''
+    wire, position = wire_position
+    slot = affine_slots.slot_name(wiring.producers[wire].wraps.tape)
+    for leaf in wiring.leaves:
+        if (isinstance(leaf.wraps, para.Grab) and leaf.cod[0] != wire
+                and affine_slots.slot_name(leaf.wraps.tape) == slot):
+            state.reach((leaf.cod[0], position), state.actions[wire_position])
+
+
 def visit(state: OrbitState, wiring: ModelWiring, wire_position: WirePosition) -> None:
     wire, position = wire_position
     if wire in wiring.graph.dom:
@@ -230,7 +243,9 @@ def visit(state: OrbitState, wiring: ModelWiring, wire_position: WirePosition) -
     if isinstance(producer.wraps, cat.Broadcasted):
         apply_rule_at(state, producer, symmetry_rules.Occurrence(
             symmetry_rules.OccurrenceSide.RESULT, 0, position))
-    elif not isinstance(producer.wraps, para.Grab):
+    elif isinstance(producer.wraps, para.Grab):
+        reach_every_read_of_slot(state, wiring, wire_position)
+    else:
         raise GeneratorFails(f'no symmetry rule for {type(producer.wraps).__qualname__}')
     for consumer, operand_index in wiring.consumers.get(wire, ()):
         apply_rule_at(state, consumer, symmetry_rules.Occurrence(

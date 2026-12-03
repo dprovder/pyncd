@@ -8,7 +8,7 @@ agent: Claude Opus 5.5, effort 10, 2026-12-02
 
 Claude Opus 5.5, effort 10.
 
-The hypothesis under test is that the compositional structure of a neural circuit carries enough information to derive specialised solution programs for constrained weight-space problems automatically. The ten experiments of 2026-12-02, summarised in [[weight-space-programming]], supply the evidence. This note audits them, states the inverse problem in categorical terms, compares the statement with the existing categorical frameworks for optimisation, proposes a compiler of seven passes, and states the theoretical limits of such a compiler. `weight_space/inverse_compiler/` implements the central types and the passes for the cases the experiments already covered, and `weight_space/validate_inverse_compiler.py` checks them. The session is logged in [[2026-12-02 Inverse Compiler Audit and Formalism]].
+The hypothesis under test is that the compositional structure of a neural circuit carries enough information to derive specialised solution programs for constrained weight-space problems automatically. The ten experiments of 2026-12-02, summarised in [[weight-space-programming]], supply the evidence. This note audits them, states the inverse problem in categorical terms, compares the statement with the existing categorical frameworks for optimisation, proposes a compiler of seven passes, and states the theoretical limits of such a compiler. `weight_space/inverse_compiler/` implements the central types and the passes for the cases the experiments already covered, and `weight_space/validate_inverse_compiler.py` checks them. The session is logged in [[2026-12-02 Inverse Compiler Audit and Formalism]]. Section 10 measures the compiler against tuned baselines and ablates each pass, and section 10.5 states the verdict of that measurement.
 
 ## 1. The audit of experiments 1 to 10
 
@@ -231,9 +231,11 @@ A useful compiler is therefore sound and incomplete. Each program states guarant
 
 ## 6. Novelty
 
-The following are not new. The null-space edit is AlphaEdit (arXiv 2410.02355). The least-norm solution, the rank tests and the dual form are textbook linear algebra. Composing problems over shared variables and deriving distributed solvers is the work of Hanks and co-authors. The parametric lens and the reverse derivative category are the work cited in section 2.4. Parameter symmetries of networks are known, and WeightBench and OpenWSP used them.
+The following are not new. The null-space edit is AlphaEdit (arXiv 2410.02355). The least-norm solution, the rank tests and the dual form are textbook linear algebra. Composing problems over shared variables and deriving distributed solvers is the work of Hanks and co-authors. The parametric lens and the reverse derivative category are the work cited in section 2.4. Parameter symmetries of networks are known, and WeightBench and OpenWSP used them. Projecting each gradient step off a set of keys is the step of AlphaEdit applied to fine-tuning, and the covariance-weighted rank-one and multi-layer updates are ROME and MEMIT.
 
-The following may be new, subject to a search that this session did not make beyond the papers above. Per-operator rules over a broadcasted expression decide which preservation constraints pull back exactly onto a weight slot, and the pullback is exact to every order through any later operation. The implication tag on each reformulation makes a refusal a proof or not by construction. The symmetry group of the parameters is derived by local rules closed over the wiring, and it is read off position by position so that one axis object carrying two groups is handled.
+The following may be new, subject to a search that this session did not make beyond the papers above. Per-operator rules over a broadcasted expression derive which rows of keys a preservation constraint pulls back to at a weight slot, including the reads at every token, the reads inside a loop whose keys depend on the slot, the windows at the edge of an axis, a second read of one weight, and the column of ones of a bias. The pullback is exact to every order through any later operation. The implication tag on each reformulation makes a refusal a proof or not by construction. The symmetry group of the parameters is derived by local rules closed over the wiring, and it is read off position by position so that one axis object carrying two groups is handled.
+
+Phase 4 measured which of these matter, in section 10. The derived key rows matter. With keys plausibly written by hand, every projecting method lets the protected outputs drift, by 9e-3 in KL on GPT-2 and by 5e-4 to 9e-2 on ten of thirteen small slots. The certificate of infeasibility matters, because a blind solve returns a change of norm 1e12 to 1e14 with no warning. Once the keys are known, any projecting solver gives the same protection. Projected gradient with the derived keys matches the dual step, and a dense solve of every protected output is as good or better on small models. The factored step matters for scale and for the objective. On GPT-2 it makes a least-norm margin program tractable, and at `c_proj 6` that program gives a change of norm 2.16 at margin 2 and 2.68 at margin 6, where the other methods with exact protection give 4.43 to 6.56 and 8.26 to 25.58. The compiler does not yet select that program, which is written in the experiment script. The novelty supported by the evidence is therefore the derivation of the constraint and of the certificate from the expression, and the factored form of the step that makes the least-norm program tractable. On GPT-2 the derived keys of `c_proj` are the GELU outputs at every protected position, which are also the keys used by AlphaEdit, so GPT-2 tests the claim at its weakest point. The architectures on which the derivation gives keys that differ from the inputs of one layer are measured on small random models alone.
 
 ## 7. Questions for phases 2 to 4
 
@@ -362,6 +364,7 @@ Cuts and witness rows are necessary, so an infeasible solve with them is a proof
 - [[2026-12-02 Inverse Compiler Audit and Formalism]]: the session log
 - [[Backpropagation]]: `grab_parameters` and the derivative registry
 - [[Invariants]]: reading a `Broadcasted` by position
+- [[2026-12-03 Inverse Compiler Baselines and Ablations]]: the baselines and ablations of phase 4
 
 ## 8. Phase 2: operator rules and architectures
 
@@ -468,3 +471,173 @@ Phase 1 and phase 3 ran in `processing/compiler_passes.py` on the slot finder of
 Every pass reads the expression through `expression_evaluation.EvaluatedModel` and every slot through `slot_reading.slot_reading`. A slot with a pullback rule at every read goes through `factored_slot_step.general_slot_problem`, `general_gauss_newton_edit` and `solver_selection.select_slot_solver`. The programs of phase 3 run on the same model. The output-constraint rows, the summed dual normals of a joint edit, the quadratic program, the cutting planes, the product slot, the balanced gauge and `program_composition.compose_in_sequence` read their keys and their dense Jacobians through the evaluator. `specification_programs.decision_slot_maps` builds a slot map of the form `K ⊗ I` from the stacked key rows where the reader writes the output through a `Linear`, and a dense map in matrix coordinates otherwise, so a slot read by an `Einops` or inside a loop block enters the programs of rows too.
 
 `select_solution` tries the programs in order: the product slot of a multilinear chain of two slots, the program of output rows when the outputs are affine or a requirement is a margin or a probability, a refusal for a class with no solver, the closed form at a slot that writes the output, and the staged key-orthogonal step. The phase 1 step on the one-`Linear` slot, `factored_slot_problem` and `gauss_newton_slot_edit`, was removed. The general step equals the primal step of `solver_plan` on the feed-forward `W1` with the values of phase 1 in `weight_space/validate_inverse_compiler.py`.
+
+## 10. Phase 4: baselines and ablations
+
+`weight_space/experiment_inverse_compiler_baselines.py` runs the baselines and the ablations on GPT-2 small, one part at a time, and appends every result to a JSONL file. `weight_space/inverse_compiler/algebra/compiler_ablations.py` holds the ablations on the small-model suite of section 8.5, and `weight_space/validate_inverse_compiler_ablations.py` checks the claims of the ablations that hold by the structure of the models. The session log is [[2026-12-03 Inverse Compiler Baselines and Ablations]].
+
+The GPT-2 task is the task of [[2026-12-02 Tuned Fine-Tuning Baselines for GPT-2 Edits]]. Five edits of GPT-2 small are made at once, 150 protected sentences hold 1446 positions, and an edit is met when its target leads every other token at the edit prompt by the margin to within 0.01. Each method was run over a grid of configurations. The configuration reported is the one that meets every edit and has the smallest sum of the protected and the held-out divergence on the validation split. The tables give its divergence on the test split. "prot KL" is the mean KL divergence of the next-token distribution over the protected test positions, "max Δz" is the largest change of a protected logit, and "s" is the wall time of the method on four cores.
+
+### 10.1 The baselines on GPT-2 small at margins 2 and 6
+
+"para" counts the paraphrases of the edit prompts, three per edit, at which the target is the most likely token.
+
+| method at margin 2 | configuration | met | para | max Δz | prot KL | held KL | ‖Δθ‖ | s |
+|---|---|---|---|---|---|---|---|---|
+| least-norm margin programs at `c_proj 6` | none | 5/5 | 6/15 | 1.2e-4 | 2.3e-11 | 5.9e-5 | 2.16 | 110 |
+| least-norm margin programs at `c_proj 11` | none | 5/5 | 14/15 | 7.6e-5 | 1.5e-11 | 5.1e-4 | 7.98 | 10 |
+| margin programs at `c_proj 6`, minimising each step | none | 5/5 | 14/15 | 2.3e-4 | 2.3e-11 | 1.8e-4 | 4.43 | 27 |
+| margin programs at `c_proj 11`, minimising each step | none | 5/5 | 14/15 | 7.6e-5 | 1.5e-11 | 5.3e-4 | 8.13 | 11 |
+| projected Gauss–Newton at `c_proj 6`, raised targets, 21 calibration rounds (phase 3) | none | 5/5 | 13/15 | 1.1e-4 | 2.3e-11 | 1.3e-4 | 5.90 | 102 |
+| projected Gauss–Newton at `c_proj 11`, raised targets, 3 calibration rounds (phase 3) | none | 5/5 | 15/15 | 6.1e-5 | 1.5e-11 | 3.3e-4 | 9.57 | 8 |
+| projected gradient at `c_proj 6` with the derived keys | lr 3e-4 | 5/5 | 14/15 | 1.2e-4 | 2.3e-11 | 1.6e-4 | 6.56 | 11 |
+| KL penalty at `c_proj 6` | lr 3e-4, λ 1e4 | 5/5 | 14/15 | 12 | 2.1e-5 | 3.0e-4 | 3.12 | 178 |
+| KL penalty at `c_proj 11` and `lm_head` | lr 3e-4, λ 1e5 | 5/5 | 14/15 | 1.4 | 1.7e-6 | 3.2e-4 | 2.95 | 290 |
+| increasing penalty at `c_proj 6` (2026-12-02) | lr 1e-3, initial λ 1 | 5/5 | 15/15 | 8.4 | 2.8e-5 | 2.2e-3 | 10.13 | 538 |
+| augmented Lagrangian at `c_proj 6` | lr 3e-4, weighted log-probability constraint | 5/5 | 13/15 | 3.1 | 9.8e-5 | 8.4e-4 | 5.46 | 922 |
+| ROME at `c_proj 6` | paper defaults | 4/5 | 12/15 | 8.3 | 4.8e-4 | 8.0e-4 | 14.00 | 501 |
+| ROME at `c_proj 4` | paper defaults | 4/5 | 12/15 | 8.1 | 4.5e-4 | 1.3e-4 | 44.61 | 541 |
+| MEMIT at `c_proj 3` to `c_proj 6` | λ 1500 | 5/5 | 15/15 | 5.2 | 3.3e-4 | 3.4e-4 | 14.31 | 114 |
+| the compiler at `lm_head`, margin | none | refused, with a proof | | | | | | 39 |
+| closed form at `lm_head` with no feasibility test | none | 1/5 | 3/15 | 4.8e15 | 3.2e15 | 3.5e15 | 1.4e14 | 7 |
+
+At margin 6 the selected configuration of each method ran again. The compiler at `lm_head` was not run, because the feasible set at margin 6 lies inside the feasible set at margin 2, which the compiler proved empty.
+
+| method at margin 6 | configuration | met | para | max Δz | prot KL | held KL | ‖Δθ‖ | s |
+|---|---|---|---|---|---|---|---|---|
+| least-norm margin programs at `c_proj 6` | none | 5/5 | 8/15 | 1.5e-4 | 2.3e-11 | 7.4e-5 | 2.68 | 473 |
+| least-norm margin programs at `c_proj 11` | none | 5/5 | 15/15 | 7.6e-5 | 1.5e-11 | 1.7e-3 | 15.23 | 12 |
+| margin programs at `c_proj 6`, minimising each step | none | 5/5 | 14/15 | 1.1e-4 | 2.4e-11 | 5.8e-3 | 25.58 | 37 |
+| margin programs at `c_proj 11`, minimising each step | none | 5/5 | 15/15 | 9.2e-5 | 1.5e-11 | 2.1e-3 | 16.04 | 12 |
+| projected Gauss–Newton at `c_proj 6`, raised targets, 63 calibration rounds (phase 3) | none | 5/5 | 13/15 | 1.6e-4 | 2.3e-11 | 4.0e-4 | 8.26 | 566 |
+| projected Gauss–Newton at `c_proj 11`, raised targets, 7 calibration rounds (phase 3) | none | 5/5 | 15/15 | 6.1e-5 | 1.5e-11 | 1.7e-3 | 25.48 | 19 |
+| projected gradient at `c_proj 6` with the derived keys | lr 3e-4 | 5/5 | 14/15 | 1.1e-4 | 2.3e-11 | 3.1e-4 | 8.78 | 15 |
+| KL penalty at `c_proj 6` | lr 3e-4, λ 1e4 | 5/5 | 15/15 | 14 | 5.8e-5 | 6.4e-4 | 4.55 | 191 |
+| KL penalty at `c_proj 11` and `lm_head` | lr 3e-4, λ 1e5 | 5/5 | 15/15 | 1.4 | 5.7e-6 | 1.2e-3 | 4.29 | 536 |
+| augmented Lagrangian at `c_proj 6` | lr 3e-4, weighted log-probability constraint | 5/5 | 14/15 | 3.2 | 1.2e-4 | 1.3e-3 | 6.71 | 783 |
+| ROME at `c_proj 6` | paper defaults | 3/5 | 11/15 | 4.5 | 6.2e-4 | 7.3e-4 | 15.41 | 1218 |
+| MEMIT at `c_proj 3` to `c_proj 6` | λ 1500 | 4/5 | 15/15 | 10 | 5.8e-4 | 4.8e-4 | 20.44 | 732 |
+| closed form at `lm_head` with no feasibility test | none | 1/5 | 3/15 | 7.3e15 | 4.9e15 | 5.3e15 | 2.3e14 | 7 |
+
+The KL penalty was extended to λ of 1e3, 1e4 and 1e5 at a learning rate of 3e-4, at most 300 steps, stopping at the first step that meets the specification. A larger λ lowers the protected divergence and the change norm and needs more steps. At `c_proj 6` the divergence fell from 4.9e-4 at λ 1e3 to 2.1e-5 at λ 1e4. At λ 1e5 it fell to 6.2e-6, and one edit was left at a margin of 1.75 after 300 steps. At `c_proj 11` and `lm_head` λ 1e5 met every edit with a divergence of 1.7e-6, the smallest of any baseline, and the largest protected logit change was 1.4. No configuration of a penalty met every edit with a divergence below the tolerance of 1e-6. At margin 6 the selected penalties gave 5.8e-5 and 5.7e-6.
+
+The augmented Lagrangian adds `Σ μ h + ρ/2 ‖h‖²` to the edit loss. The constraint `h` is either the change of every protected log-probability weighted by the square root of its probability, so that `‖h‖²` is close to twice the KL divergence, or the KL divergence at each protected position. The multipliers are updated by `μ ← μ + ρ h` every 25 steps, and ρ is multiplied by 10 when `‖h‖` has not fallen to a quarter of its previous value. Over three configurations of 300 steps, ρ grew to between 1e11 and 1e12 and the constraint norm stopped falling between 1e-2 and 1e-5. The best divergence was 9.4e-5, which is a hundred times the tolerance.
+
+ROME and MEMIT follow the papers. `weight_space/algebra/rank_one_memory_edits.py` cites the equations and the hyperparameters, and the key covariance is the second moment of the `c_proj` input over 99,840 tokens of WikiText-103, read from the parquet files of `Salesforce/wikitext` on huggingface.co on 2026-12-03. Both methods find a value by gradient descent and stop at the first step at which the edit margin is met at the bare prompt, and calibration rounds raise the requested margin of an edit that is missed after the update. ROME edits the five facts in sequence. At margin 2 it met four of five at both layers, and the fifth was missed by 5 logits after the requested margin had been raised to 70, because the value search reached its limit of 100 steps and its clamp. At margin 6 it met three of five. MEMIT at the paper's λ of 15000 met three of five at margin 2, and at 1500 it met all five with a divergence of 3.3e-4. At margin 6 MEMIT at λ 1500 met four of five. Both methods change the protected logits by 5 to 8, because their covariance term weighs the protected sentences only as part of the text distribution.
+
+The margin specification removes the calibration rounds of phase 3. Each margin program linearises the margins of a working set of competitors at the present change, solves a quadratic program on them with the derived key rows as the protection, and adds competitors that the step leaves violated. The programs of phase 3 minimise the norm of each step. At `c_proj 6` at margin 2 they met every edit in 27 seconds with a change of norm 4.43, where the raised targets took 102 seconds and 21 rounds and gave 5.90. At margin 6 the sum of their steps had norm 25.6, three times the 8.26 of the raised targets. The least-norm programs written in this session minimise the norm of the change so far plus the step, by raising the bounds by the margins of the change so far. At `c_proj 6` they gave the smallest change and the smallest held-out divergence of every method at both margins: norm 2.16 and divergence 5.9e-5 at margin 2, and 2.68 and 7.4e-5 at margin 6. The least-norm change met the paraphrases of the edits less often, 6 and 8 of 15 against 13 to 15 for the other projecting methods, because a margin at the bare prompt places no requirement on the paraphrases, and the least-norm change moves the outputs at other prompts as little as the constraints allow. The margin programs at `c_proj` are not run by `compile_inverse_problem`. The compiler classifies a margin on outputs nonlinear in the slot as `NONCONVEX` and refuses it with `NO_SOLVER_FOR_PROBLEM_CLASS`, so the experiment script runs the sequential quadratic programs on the compiler's keys and its factored Jacobian. At `lm_head`, where the outputs are affine in the slot, the compiler runs the margin program itself. With 150 protected sentences the protected keys of `lm_head` have rank 768 of 768, and the compiler refuses both the margin and the whole raised target with a proof. The closed form run with no feasibility test gives a change of norm 1.4e14.
+
+### 10.2 The ablations on GPT-2 small
+
+The protected keys of `c_proj 6` are the GELU output of block 6 at every position of every protected sentence, computed with the unedited model, 1446 rows of rank 1011. A person supplying them by hand must know that `c_proj` is read at every position, that its key is the output of the GELU of the same block, and that a position whose output is protected is a row whether or not it is the last. Two hand choices were run with projected gradient at a learning rate of 3e-4.
+
+| keys of the projection | rows | rank | prot KL | max Δz | held KL | ‖Δθ‖ |
+|---|---|---|---|---|---|---|
+| derived | 1446 | 1011 | 2.3e-11 | 1.2e-4 | 1.6e-4 | 6.56 |
+| the last position of each protected sentence | 150 | 150 | 9.1e-3 | 12 | 7.8e-3 | 5.82 |
+| the `c_proj` input of block 5, one block early | 1446 | 1011 | 1.2e-2 | 25 | 9.3e-3 | 5.86 |
+
+At margin 6 the derived keys gave a divergence of 2.3e-11 with a change of norm 8.78, the last positions 1.4e-2 with 7.30, and the keys of block 5 1.8e-2 with 7.30.
+
+The structured differentiation was ablated at `c_proj 11` on the suffix of the model after block 11. The Jacobian of every protected logit in the weight has 72,671,777 rows and 2,359,296 columns, and would take 686 TB in float32, so it was not formed. One Gauss–Newton step of the dual form with the derived factor `K ⊗ I` took 8.9 seconds and reduced the watched residual from 12.95 to 3.48, with a largest protected logit change of 4.6e-5. LSQR on Jacobian-vector and vector-Jacobian products over every protected logit took 318 seconds for 100 iterations and reduced it to 12.72. LSQR preconditioned on the right by `(K Kᵀ / n + μ I)^(-1/2) ⊗ I` took 326 seconds and reduced it to 8.26.
+
+A symmetry pass was not ablated on GPT-2. The derived symmetries of `c_proj` are permutations of the MLP hidden units and the general linear groups of the heads, which have no balanced gauge.
+
+### 10.3 The ablations on the small-model suite
+
+Every problem is a teacher problem in float64. A random change of the slot orthogonal to the derived protected keys, of norm 0.05, defines the target at one edit input, and the protected inputs are random. A teacher problem is therefore feasible with exact protection, and the least-norm change that keeps the protected outputs has norm at most 0.05. The structural seconds are the time of passes 1, 2, 3 and 5, and the solve seconds the time of passes 4 and 6. "Drift" is the largest change of a protected output.
+
+| architecture, slot | class | structural s | solve s | derived keys: drift, ‖Δθ‖ | hand choice | hand keys: drift | projected gradient, hand keys: drift | explicit Jacobian: ‖Δθ‖ | LSQR iterations, plain and preconditioned |
+|---|---|---|---|---|---|---|---|---|---|
+| feed-forward, `W1` | staged | 0.003 | 0.011 | 2.3e-16, 0.0107 | model input | 2.3e-16 | 4.4e-16 | 0.0099 | 106, 88 |
+| residual, `W3` | staged | 0.017 | 0.022 | 8.9e-16, 0.0152 | model input | 1.4e-3 | 1.7e-3 | 0.0115 | 35, 26 |
+| softmax attention, `W^{Q}` | staged | 0.022 | 0.022 | 1.3e-15, 0.0328 | last token | 3.5e-2 | 1.3e-1 | 0.0320 | 1009, 909 |
+| linear attention, `WK` | linear | 0.003 | 0.240 | 3.7e-15, 0.0500 | last token | 8.5e-2 | 9.6e-2 | 0.0500 | 162, 146 |
+| convolution, `W1` | staged | 0.001 | 0.008 | 1.8e-15, 0.0243 | interior windows | 1.1e-2 | 3.4e-2 | 0.0197 | 9, 8 |
+| Elman, `Wrec` | staged | 0.002 | 0.025 | 0, 0.0334 | last read | 7.1e-3 | 1.3e-2 | 0.0251 | 95, 71 |
+| Elman, `Win` | staged | 0.002 | 0.024 | 4.4e-16, 0.0500 | last read | 1.5e-2 | 2.0e-2 | 0.0380 | 43, 37 |
+| tied, `T` | staged | 0.005 | 0.012 | 8.9e-16, 0.0225 | first read | 4.4e-16 | 4.4e-16 | 0.0225 | 45, 33 |
+| applied twice, `T` | staged | 0.003 | 0.006 | 1.4e-17, 0.0216 | first read | 1.8e-3 | 4.9e-3 | 0.0205 | 53, 40 |
+| contracted by `Einops`, `P` | staged | 0.003 | 0.010 | 1.3e-15, 0.0053 | model input | 1.3e-15 | 4.4e-16 | 0.0044 | 31, 22 |
+| transformer block, `Wcproj^{mlp}` | staged | 2.17 | 0.047 | 1.7e-16, 0.0310 | last token | 4.8e-4 | 3.2e-4 | 0.0328 | 2757, 2007 |
+| gated convolution into linear attention, `Wconv` | staged | 0.150 | 0.086 | 1.7e-16, 0.0205 | last token | 2.3e-3 | 4.5e-3 | 0.0205 | 317, 277 |
+| gated convolution into linear attention, `WV` | linear | 0.180 | 0.089 | 1.7e-16, 0.0500 | model input | 1.3e-2, target missed by 1.4e-3 | 1.3e-2 | 0.0500 | 42, 31 |
+| residual, `{W5, b5}` | linear | | | 8.9e-16, 0.0175 | bias left out of the keys | 2.6e-3 | | | |
+
+Each hand choice is written by a person who knows that the slot is read and misses one fact about the read. The fact missed, per architecture, is this.
+
+- Feed-forward `W1` and the `Einops`-contracted `P` read the model input, so a person who knows that much supplies the derived keys, and nothing is lost.
+- Residual `W3` reads the stream after the first block. The model input in its place lets the protected outputs drift by 1.4e-3.
+- Softmax attention, linear attention, the transformer block and the gated composition read their slots at every token. Keeping the last token alone lets them drift by 5e-4 to 9e-2.
+- The convolution reads a window at every position, and the edge windows read zero outside the axis. Leaving out the edge windows lets it drift by 1.1e-2.
+- The Elman network reads `Win` and `Wrec` once per token, and the keys of `Wrec` are the states, which depend on `Wrec`. Keeping the last read lets it drift by 7e-3 to 1.5e-2.
+- The tied weight is read twice at one key, so its first read is enough. The weight applied twice is read at the input and at `ReLU(x T)`, so its first read is not, and it drifts by 1.8e-3.
+- The `WV` of the gated composition reads the gated convolution output. The model input in its place both lets the protected outputs drift and blocks part of the target.
+- A biased read-out is read at the key and at one, so its keys carry a column of ones. Leaving the column out lets it drift by 2.6e-3.
+
+Projected gradient with the derived keys kept every protected output to 4e-15. Its edit residual reached 1e-6 in 139 to 530 steps on ten slots, and stopped between 2.0e-6 and 4.6e-5 after 1500 steps on softmax attention, the transformer block and the gated convolution `Wconv`.
+
+The explicit Jacobian of every protected output and of the edit output, solved as equations by the pseudoinverse with Gauss–Newton steps, met every problem with drift below 2e-15. Its change was smaller than the key-orthogonal change on 8 of 13 slots, equal on 4, and larger on the transformer block, where the two Gauss–Newton iterations reach different solutions. Key orthogonality is sufficient for preservation and not necessary, so the solve of every output as an equation searches a larger set. The explicit Jacobian of these models takes between 2.9 KB and 262 KB. LSQR on the same rows reached the same change in 9 to 2757 iterations and 0.06 to 127 seconds, against 0.006 to 1.0 seconds for the dual step. The preconditioner `(K Kᵀ / n + μ I)^(-1/2) ⊗ I` reduced the iterations by 10 to 30 per cent. It changes the norm minimised by LSQR, and its solution equals the key-orthogonal one on 8 of 13 slots.
+
+The positive-scaling generators of the symmetry pass keep the function to 9e-16. Without the balanced gauge, the least-norm edit depends on the point of the orbit at which the solve starts.
+
+| architecture, slot | scaling generators | spread of the edited output over the orbit, plain | with the balanced gauge |
+|---|---|---|---|
+| feed-forward, `W2` | 1 | 0.239 | 8.9e-16 |
+| feed-forward, `W1` | 1 | 3.7e-3 | 7.8e-16 |
+| residual, `W2` | 2 | 4.7e-2 | 2.7e-15 |
+| contracted by `Einops`, `Wout` | 1 | 3.0e-2 | 8.9e-16 |
+| applied twice, `T` | 0 | | |
+| softmax attention, `W^{V}` | 0, general linear only | | |
+| transformer block, `Wcproj^{mlp}` | 0, permutation only | | |
+| Elman, `Wout` | derivation fails, `LoopBlockInModel` | | |
+| convolution, `W2` | derivation fails at the strided reindexing of the window `View` | | |
+
+Until this session the derivation gave the weight applied twice a positive-scaling generator, `T → D⁻¹ T D`. The transformation changes the output of the model, by 24 at the draw of the validator. The derivation transformed one grabbed wire of the slot and left the other grabbed wire of the same slot alone. A transformation of a grabbed wire is now passed to every grab of the same slot, through `symmetry_derivation.reach_every_read_of_slot`, and the weight applied twice has no positive-scaling generator. The other derived groups are unchanged.
+
+Without the specification derivation, a margin requirement is written as the whole raised target, meaning every logit at its present value with the target raised by the margin above the largest other logit.
+
+| architecture, slot | margin: ‖Δθ‖, held-out change | whole target |
+|---|---|---|
+| feed-forward, `W2` | 0.301, 0.54 | 0.426, 1.09 |
+| residual, `W5` | 0.951, 2.91 | 1.345, 5.81 |
+| linear attention, `WO` | 0.438, 2.94 | refused, with a proof |
+| transformer block, `Wlmhead` | 19.15, 2.99 | refused, with a proof |
+| feed-forward, `W1` | refused for want of a solver, no proof | staged step, target missed by 0.19 |
+
+Without the feasibility pass, an infeasible problem is solved blind.
+
+| architecture, slot, protected inputs | compiler, 0.03 to 0.06 s | closed form: ‖Δθ‖, drift | stacked least squares: edit residual, drift | dual with derived keys |
+|---|---|---|---|---|
+| feed-forward, `W2`, 40 | refused, with a proof | 6.6e12, 8.6e12 | 2.9e-3, 3.3e-3 | singular normal matrix |
+| Elman, `Wout`, 3 | refused, with a proof | 1.0e14, 3.6e14 | 4.9e-2, 3.3e-2 | singular normal matrix |
+| Elman, `Wrec`, 3 | refused, no proof | | 4.2e-4, 2.1e-3 | singular normal matrix |
+
+### 10.4 The contribution of each pass
+
+| pass removed | GPT-2 small | small-model suite |
+|---|---|---|
+| structured differentiation of the protected keys (hand keys in their place) | protected KL 9e-3 to 1.2e-2 against 2.3e-11 | drift 5e-4 to 9e-2 on 10 of 13 weight slots and on the bias column, and none on the 3 slots where the hand choice spans the derived keys |
+| structured differentiation of the step (explicit Jacobian or LSQR in its place) | the Jacobian takes 686 TB, and LSQR reaches a residual of 8.26 to 12.72 in 320 s against 3.48 in 9 s | the explicit Jacobian meets every problem with a change no larger on 12 of 13 slots, and LSQR is 10 to 1000 times slower than the dual step |
+| symmetry | not measured | the edited output moves by 4e-3 to 0.24 over the orbit, on the 4 slots with a scaling generator |
+| specification derivation | 21 calibration rounds and a change of 5.90 against none and 2.16 with the least-norm margin programs at margin 2, and 8.26 against 2.68 at margin 6 | changes about 40 per cent larger, and two feasible margins refused as whole targets |
+| feasibility | a change of norm 1.4e14 at `lm_head` | changes of norm 1e12 to 1e14, or a compromise with drift 2e-3 to 3e-2 |
+
+### 10.5 The verdict of phase 4
+
+The evidence supports these claims.
+
+1. The derived protected keys are what makes exact protection possible for every method that projects. Projected gradient with the derived keys keeps the protected outputs of GPT-2 to a divergence of 2.3e-11, and with keys plausibly written by hand it keeps them to a divergence of 9e-3 at margin 2 and 1.4e-2 at margin 6. On the small-model suite the derivation matters on every slot whose key is not the model input read once: a stream after a block, a read at every token, a window with edges, a recurrent read, a second read of a weight, and a bias.
+2. The feasibility pass returns a proof where a blind solve returns a change of norm 1e12 to 1e14 or a compromise that drifts. One refusal, of the Elman `Wrec`, carries no proof.
+3. The margin specification, solved by the least-norm margin programs on the derived keys and the factored Jacobian, gives the smallest change and the smallest held-out divergence of every method at `c_proj 6` with exact protection: 2.16 against 5.90 for the raised targets and 6.56 for projected gradient at margin 2, and 2.68 against 8.26 and 8.78 at margin 6. It removes the calibration rounds, and it turns two whole targets refused with a proof into feasible problems on the small models.
+4. The factored step makes these programs tractable on GPT-2. The explicit Jacobian of the protected logits takes 686 TB, and LSQR over them reduces the residual by 2 to 36 per cent in 100 iterations and 320 seconds, where one dual step reduces it by 73 per cent in 9 seconds.
+5. No baseline met every edit with a protected divergence below 1e-6. The KL penalty at λ 1e5 reached 1.7e-6 at margin 2 and 5.7e-6 at margin 6 with a largest protected logit change of 1.4, and ROME, MEMIT and the augmented Lagrangian stayed between 9e-5 and 6e-4. ROME and MEMIT also missed edits.
+
+The evidence does not support these claims.
+
+1. That the compiler's programs are needed for exact protection once the keys are known. Projected gradient with the derived keys gives the same protection in 11 to 15 seconds, and on the small models a dense solve of every protected output as an equation meets the same problems with a change no larger.
+2. That the compiler solves margins on outputs nonlinear in the slot. The margin programs at `c_proj` are written in the experiment script, on the compiler's keys and Jacobian.
+3. That the smallest change is the best edit. The least-norm margin programs met 6 and 8 of 15 paraphrases, where projected gradient met 14.
+4. That the symmetry pass contributes on GPT-2. Its gauge applies to positive scaling alone, the derivation fails on loops and windows, and it was unsound on a weight applied twice until this session.
+
+The strong claim is that the compositional structure derives specialised solution programs automatically. The derivation of the constraint and of the certificate of infeasibility is automatic and is the part every projecting method needs. The program that gives the smallest change exists and runs on GPT-2, and the compiler does not yet derive it. The smallest missing abstraction is a sequential convex program class in `compiler_passes`, selected for a margin or a convex requirement on outputs nonlinear in the slot. It would linearise the outputs at each iterate, keep the derived key rows as equality constraints, and minimise the norm of the total change, which is the program written by hand in `margin_upstream_edit` with `MarginStepObjective.TOTAL_CHANGE`.

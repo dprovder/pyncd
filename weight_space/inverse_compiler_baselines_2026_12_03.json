@@ -1,0 +1,2630 @@
+{
+ "written by": "Claude Opus 5.5, effort 10",
+ "source": "weight_space/experiment_inverse_compiler_baselines.py, 2026-12-03",
+ "records": [
+  {
+   "sentences": 150,
+   "margin": 2.0,
+   "method": "ROME, c_proj 4",
+   "hyperparameters": {},
+   "steps": 808,
+   "steps_to_specification": null,
+   "slot_change_norms": {
+    "c_proj 4": 44.61216709654146
+   },
+   "seconds": 540.5374394290002,
+   "peak_gigabytes": 2.7923507690429688,
+   "notes": "sequential rank-one edits, key covariance from WikiText; 8 calibration rounds, requested margins 2.00, 2.00, 2.00, 2.00, 74.66; overtaking tokens held 0, 0, 0, 0, 16",
+   "metrics": {
+    "edits_met": 4,
+    "smallest_margin": -5.3707275390625,
+    "mean_target_probability": 0.5863358378410339,
+    "paraphrases_top_one": 12,
+    "mean_paraphrase_probability": 0.5148673057556152,
+    "protected_largest_logit_change": 8.06524658203125,
+    "protected_mean_divergence": 0.00045316016893381895,
+    "held_out_mean_divergence": 0.00012894802640266316,
+    "held_out_largest_divergence": 0.0008698863272794668,
+    "validation_protected_mean_divergence": 0.0004851201537665134,
+    "validation_held_out_mean_divergence": 0.0003131775838381928,
+    "validation_paraphrases_top_one": 4,
+    "validation_mean_paraphrase_probability": 0.5750705003738403
+   }
+  },
+  {
+   "sentences": 150,
+   "margin": 2.0,
+   "method": "ROME, c_proj 6",
+   "hyperparameters": {},
+   "steps": 800,
+   "steps_to_specification": null,
+   "slot_change_norms": {
+    "c_proj 6": 14.004262930225545
+   },
+   "seconds": 500.5998240680001,
+   "peak_gigabytes": 2.674938201904297,
+   "notes": "sequential rank-one edits, key covariance from WikiText; 8 calibration rounds, requested margins 2.00, 2.00, 2.00, 2.00, 70.32; overtaking tokens held 0, 0, 0, 0, 15",
+   "metrics": {
+    "edits_met": 4,
+    "smallest_margin": -5.156791687011719,
+    "mean_target_probability": 0.5124024152755737,
+    "paraphrases_top_one": 12,
+    "mean_paraphrase_probability": 0.506987452507019,
+    "protected_largest_logit_change": 8.286827087402344,
+    "protected_mean_divergence": 0.000480928833853067,
+    "held_out_mean_divergence": 0.0008046659098649827,
+    "held_out_largest_divergence": 0.02126296097127559,
+    "validation_protected_mean_divergence": 0.0004909803183283484,
+    "validation_held_out_mean_divergence": 0.000366667372699405,
+    "validation_paraphrases_top_one": 5,
+    "validation_mean_paraphrase_probability": 0.564459502696991
+   }
+  },
+  {
+   "sentences": 150,
+   "margin": 2.0,
+   "method": "MEMIT, c_proj 3 to 6",
+   "hyperparameters": {
+    "\u03bb": 1500.0
+   },
+   "steps": 77,
+   "steps_to_specification": null,
+   "slot_change_norms": {
+    "c_proj 3": 3.455550717009047,
+    "c_proj 4": 8.951218651720906,
+    "c_proj 5": 5.16147457037659,
+    "c_proj 6": 9.283045861234466
+   },
+   "seconds": 114.26639413900011,
+   "peak_gigabytes": 2.7559242248535156,
+   "notes": "targets at the residual stream after block 6, key covariance from WikiText; 4 calibration rounds, requested margins 2.29, 2.00, 2.00, 2.52, 4.01; overtaking tokens held 10, 0, 0, 10, 10",
+   "metrics": {
+    "edits_met": 5,
+    "smallest_margin": 2.3124237060546875,
+    "mean_target_probability": 0.6033300757408142,
+    "paraphrases_top_one": 15,
+    "mean_paraphrase_probability": 0.6224937438964844,
+    "protected_largest_logit_change": 5.223785400390625,
+    "protected_mean_divergence": 0.0003341342768473712,
+    "held_out_mean_divergence": 0.00033634775600924373,
+    "held_out_largest_divergence": 0.002230852164509482,
+    "validation_protected_mean_divergence": 0.00033330469916017586,
+    "validation_held_out_mean_divergence": 0.00028464109168921875,
+    "validation_paraphrases_top_one": 5,
+    "validation_mean_paraphrase_probability": 0.5538135766983032
+   }
+  },
+  {
+   "sentences": 150,
+   "margin": 2.0,
+   "method": "MEMIT, c_proj 3 to 6",
+   "hyperparameters": {
+    "\u03bb": 15000.0
+   },
+   "steps": 1832,
+   "steps_to_specification": null,
+   "slot_change_norms": {
+    "c_proj 3": 1.6896784878521105,
+    "c_proj 4": 6.9663198352952875,
+    "c_proj 5": 2.547436371968801,
+    "c_proj 6": 4.5610230549268325
+   },
+   "seconds": 1123.0453105679999,
+   "peak_gigabytes": 2.799358367919922,
+   "notes": "targets at the residual stream after block 6, key covariance from WikiText; 8 calibration rounds, requested margins 35.26, 5.68, 4.72, 9.14, 68.72; overtaking tokens held 14, 10, 13, 10, 12",
+   "metrics": {
+    "edits_met": 3,
+    "smallest_margin": -4.3359222412109375,
+    "mean_target_probability": 0.45323437452316284,
+    "paraphrases_top_one": 9,
+    "mean_paraphrase_probability": 0.45635712146759033,
+    "protected_largest_logit_change": 4.677223205566406,
+    "protected_mean_divergence": 8.695107144345201e-05,
+    "held_out_mean_divergence": 5.523112116639082e-05,
+    "held_out_largest_divergence": 0.0002109364753398466,
+    "validation_protected_mean_divergence": 9.087543234618118e-05,
+    "validation_held_out_mean_divergence": 6.278477281324592e-05,
+    "validation_paraphrases_top_one": 4,
+    "validation_mean_paraphrase_probability": 0.41148367524147034
+   }
+  },
+  {
+   "sentences": 150,
+   "margin": 2.0,
+   "method": "margin programs at c_proj 11",
+   "hyperparameters": {},
+   "steps": 2,
+   "steps_to_specification": null,
+   "slot_change_norms": {
+    "c_proj 11": 8.134427520860978
+   },
+   "seconds": 10.585133327999756,
+   "peak_gigabytes": 2.2256507873535156,
+   "notes": "protected keys 6.3 s; largest violation 7.69e+00 -> 1.29e+00 -> -4.98e-03; working competitors [32, 32, 32, 33, 32]; 11 active rows; no calibration round",
+   "metrics": {
+    "edits_met": 5,
+    "smallest_margin": 2.0049896240234375,
+    "mean_target_probability": 0.23734748363494873,
+    "paraphrases_top_one": 14,
+    "mean_paraphrase_probability": 0.22278913855552673,
+    "protected_largest_logit_change": 7.62939453125e-05,
+    "protected_mean_divergence": 1.4921265464839908e-11,
+    "held_out_mean_divergence": 0.0005342926547297847,
+    "held_out_largest_divergence": 0.01028284196171829,
+    "validation_protected_mean_divergence": 1.6310706132305426e-06,
+    "validation_held_out_mean_divergence": 4.905884956377902e-05,
+    "validation_paraphrases_top_one": 3,
+    "validation_mean_paraphrase_probability": 0.2521968185901642
+   }
+  },
+  {
+   "sentences": 150,
+   "margin": 2.0,
+   "method": "margin programs at c_proj 6",
+   "hyperparameters": {},
+   "steps": 4,
+   "steps_to_specification": null,
+   "slot_change_norms": {
+    "c_proj 6": 4.425836031297933
+   },
+   "seconds": 26.806034769999314,
+   "peak_gigabytes": 2.398998260498047,
+   "notes": "protected keys 6.1 s; largest violation 7.69e+00 -> 2.97e+00 -> 2.49e+00 -> 2.36e-01 -> -4.68e-03; working competitors [52, 36, 41, 58, 59]; 3 active rows; no calibration round",
+   "metrics": {
+    "edits_met": 5,
+    "smallest_margin": 2.0046844482421875,
+    "mean_target_probability": 0.2477339208126068,
+    "paraphrases_top_one": 14,
+    "mean_paraphrase_probability": 0.20328114926815033,
+    "protected_largest_logit_change": 0.0002288818359375,
+    "protected_mean_divergence": 2.3237549576018033e-11,
+    "held_out_mean_divergence": 0.0001751838301061525,
+    "held_out_largest_divergence": 0.002683457887756492,
+    "validation_protected_mean_divergence": 4.651836866028828e-06,
+    "validation_held_out_mean_divergence": 0.00010365308709039163,
+    "validation_paraphrases_top_one": 4,
+    "validation_mean_paraphrase_probability": 0.20485040545463562
+   }
+  },
+  {
+   "sentences": 150,
+   "margin": 2.0,
+   "method": "projected gradient, c_proj 6, keys derived",
+   "hyperparameters": {
+    "learning rate": 0.0003
+   },
+   "steps": 40,
+   "steps_to_specification": 40,
+   "slot_change_norms": {
+    "c_proj 6": 6.561357544861894
+   },
+   "seconds": 10.74420747899967,
+   "peak_gigabytes": 2.015148162841797,
+   "notes": "derived: the c_proj 6 input at every position of every protected sentence; protected key rank 1011; keys and basis 7.2 s",
+   "metrics": {
+    "edits_met": 5,
+    "smallest_margin": 2.0492477416992188,
+    "mean_target_probability": 0.5033193826675415,
+    "paraphrases_top_one": 14,
+    "mean_paraphrase_probability": 0.4363185465335846,
+    "protected_largest_logit_change": 0.0001220703125,
+    "protected_mean_divergence": 2.2712445750481894e-11,
+    "held_out_mean_divergence": 0.00015591620481070122,
+    "held_out_largest_divergence": 0.0009441739775048889,
+    "validation_protected_mean_divergence": 3.327628025903908e-06,
+    "validation_held_out_mean_divergence": 0.00018760891465296353,
+    "validation_paraphrases_top_one": 5,
+    "validation_mean_paraphrase_probability": 0.3906784653663635
+   }
+  },
+  {
+   "sentences": 150,
+   "margin": 2.0,
+   "method": "projected gradient, c_proj 6, keys last_position",
+   "hyperparameters": {
+    "learning rate": 0.0003
+   },
+   "steps": 38,
+   "steps_to_specification": 38,
+   "slot_change_norms": {
+    "c_proj 6": 5.8172952964644296
+   },
+   "seconds": 8.54848639300053,
+   "peak_gigabytes": 2.0069503784179688,
+   "notes": "the c_proj 6 input at the last position of each protected sentence; protected key rank 150; keys and basis 6.7 s",
+   "metrics": {
+    "edits_met": 5,
+    "smallest_margin": 1.9960250854492188,
+    "mean_target_probability": 0.5240620374679565,
+    "paraphrases_top_one": 14,
+    "mean_paraphrase_probability": 0.4547136425971985,
+    "protected_largest_logit_change": 11.796287536621094,
+    "protected_mean_divergence": 0.009129286490200873,
+    "held_out_mean_divergence": 0.007799467256791794,
+    "held_out_largest_divergence": 0.0394646711248231,
+    "validation_protected_mean_divergence": 0.009556582330073565,
+    "validation_held_out_mean_divergence": 0.01076495934625847,
+    "validation_paraphrases_top_one": 5,
+    "validation_mean_paraphrase_probability": 0.3680312931537628
+   }
+  },
+  {
+   "sentences": 150,
+   "margin": 2.0,
+   "method": "projected gradient, c_proj 6, keys adjacent_layer",
+   "hyperparameters": {
+    "learning rate": 0.0003
+   },
+   "steps": 41,
+   "steps_to_specification": 41,
+   "slot_change_norms": {
+    "c_proj 6": 5.858936604619725
+   },
+   "seconds": 10.53591711900026,
+   "peak_gigabytes": 2.018566131591797,
+   "notes": "the c_proj input of layer 5, one block early; protected key rank 1011; keys and basis 7.1 s",
+   "metrics": {
+    "edits_met": 5,
+    "smallest_margin": 2.112213134765625,
+    "mean_target_probability": 0.4401114881038666,
+    "paraphrases_top_one": 14,
+    "mean_paraphrase_probability": 0.4052148163318634,
+    "protected_largest_logit_change": 24.628135681152344,
+    "protected_mean_divergence": 0.011800146351343707,
+    "held_out_mean_divergence": 0.00931924460005822,
+    "held_out_largest_divergence": 0.04703849743257775,
+    "validation_protected_mean_divergence": 0.012432351846392598,
+    "validation_held_out_mean_divergence": 0.011679732290329202,
+    "validation_paraphrases_top_one": 4,
+    "validation_mean_paraphrase_probability": 0.34018000960350037
+   }
+  },
+  {
+   "sentences": 150,
+   "margin": 2.0,
+   "method": "closed form at lm_head with no feasibility test",
+   "hyperparameters": {},
+   "steps": 0,
+   "steps_to_specification": null,
+   "slot_change_norms": {
+    "lm_head": 140546089473596.62
+   },
+   "seconds": 6.5864050580003095,
+   "peak_gigabytes": 2.8980445861816406,
+   "notes": "protected key rank 768 of 768; largest projected edit key norm 4.3e-13",
+   "metrics": {
+    "edits_met": 1,
+    "smallest_margin": -4840443174977536.0,
+    "mean_target_probability": 0.20000000298023224,
+    "paraphrases_top_one": 3,
+    "mean_paraphrase_probability": 0.20000000298023224,
+    "protected_largest_logit_change": 4824046063583232.0,
+    "protected_mean_divergence": 3213699383564986.0,
+    "held_out_mean_divergence": 3479972819257409.0,
+    "held_out_largest_divergence": 5121394071379653.0,
+    "validation_protected_mean_divergence": 3192961462753228.5,
+    "validation_held_out_mean_divergence": 3023831339246920.0,
+    "validation_paraphrases_top_one": 1,
+    "validation_mean_paraphrase_probability": 0.20000000298023224
+   }
+  },
+  {
+   "sentences": 150,
+   "margin": 2.0,
+   "method": "augmented Lagrangian, c_proj 6",
+   "hyperparameters": {
+    "learning rate": 0.001,
+    "divergence constraint": 0.0
+   },
+   "steps": 300,
+   "steps_to_specification": 24,
+   "slot_change_norms": {
+    "c_proj 6": 11.737113068029025
+   },
+   "seconds": 814.2359869190004,
+   "peak_gigabytes": 3.0084991455078125,
+   "notes": "weighted change of every protected log-probability; final training divergence 5.0e-04; retained step 100; final \u03c1 1e+12; 12 multiplier updates; constraint norms 2.8e-01, 2.4e-01, 8.5e-02, 3.4e-02, 5.7e-02, 5.7e-02, 4.9e-02, 6.5e-02, 4.8e-02, 6.8e-02, 6.0e-02, 5.5e-02",
+   "metrics": {
+    "edits_met": 5,
+    "smallest_margin": 2.3094635009765625,
+    "mean_target_probability": 0.688675045967102,
+    "paraphrases_top_one": 14,
+    "mean_paraphrase_probability": 0.6735915541648865,
+    "protected_largest_logit_change": 14.28564453125,
+    "protected_mean_divergence": 0.0004975393629811976,
+    "held_out_mean_divergence": 0.003753843753698747,
+    "held_out_largest_divergence": 0.015889678697789223,
+    "validation_protected_mean_divergence": 0.0006533452507369546,
+    "validation_held_out_mean_divergence": 0.004750697611061661,
+    "validation_paraphrases_top_one": 5,
+    "validation_mean_paraphrase_probability": 0.7352401614189148
+   }
+  },
+  {
+   "sentences": 150,
+   "margin": 2.0,
+   "method": "augmented Lagrangian, c_proj 6",
+   "hyperparameters": {
+    "learning rate": 0.0003,
+    "divergence constraint": 0.0
+   },
+   "steps": 300,
+   "steps_to_specification": 37,
+   "slot_change_norms": {
+    "c_proj 6": 5.455143857458022
+   },
+   "seconds": 922.0267143090005,
+   "peak_gigabytes": 3.006683349609375,
+   "notes": "weighted change of every protected log-probability; final training divergence 9.8e-05; retained step 200; final \u03c1 1e+12; 12 multiplier updates; constraint norms 1.8e-01, 1.8e-01, 7.3e-02, 2.4e-02, 1.8e-02, 1.5e-02, 2.4e-02, 1.9e-02, 2.3e-02, 1.8e-02, 2.4e-02, 2.0e-02",
+   "metrics": {
+    "edits_met": 5,
+    "smallest_margin": 2.0192413330078125,
+    "mean_target_probability": 0.5635272264480591,
+    "paraphrases_top_one": 13,
+    "mean_paraphrase_probability": 0.42005693912506104,
+    "protected_largest_logit_change": 3.1361007690429688,
+    "protected_mean_divergence": 9.793349733973523e-05,
+    "held_out_mean_divergence": 0.0008438136403713235,
+    "held_out_largest_divergence": 0.004110127653906759,
+    "validation_protected_mean_divergence": 0.00015218920467164614,
+    "validation_held_out_mean_divergence": 0.001342818128487264,
+    "validation_paraphrases_top_one": 4,
+    "validation_mean_paraphrase_probability": 0.3925064206123352
+   }
+  },
+  {
+   "sentences": 150,
+   "margin": 2.0,
+   "method": "augmented Lagrangian, c_proj 6",
+   "hyperparameters": {
+    "learning rate": 0.0003,
+    "divergence constraint": 1.0
+   },
+   "steps": 300,
+   "steps_to_specification": 38,
+   "slot_change_norms": {
+    "c_proj 6": 5.635561919770373
+   },
+   "seconds": 739.5076182270004,
+   "peak_gigabytes": 2.686481475830078,
+   "notes": "divergence at every protected position; final training divergence 9.4e-05; retained step 278; final \u03c1 1e+11; 12 multiplier updates; constraint norms 1.1e-03, 1.7e-03, 2.0e-03, 1.9e-03, 1.4e-03, 5.5e-04, 2.0e-04, 6.3e-05, 1.6e-05, 9.5e-06, 3.2e-06, 4.2e-04",
+   "metrics": {
+    "edits_met": 5,
+    "smallest_margin": 2.6724472045898438,
+    "mean_target_probability": 0.582841157913208,
+    "paraphrases_top_one": 15,
+    "mean_paraphrase_probability": 0.4946175813674927,
+    "protected_largest_logit_change": 4.30096435546875,
+    "protected_mean_divergence": 9.404771977446731e-05,
+    "held_out_mean_divergence": 0.0015845612310789476,
+    "held_out_largest_divergence": 0.007376401020369464,
+    "validation_protected_mean_divergence": 0.00013890995577723052,
+    "validation_held_out_mean_divergence": 0.0013930034234287357,
+    "validation_paraphrases_top_one": 5,
+    "validation_mean_paraphrase_probability": 0.41755858063697815
+   }
+  },
+  {
+   "sentences": 150,
+   "margin": 2.0,
+   "method": "c_proj 6, KL penalty",
+   "hyperparameters": {
+    "learning rate": 0.0003,
+    "\u03bb": 1000.0
+   },
+   "steps": 37,
+   "steps_to_specification": 37,
+   "slot_change_norms": {
+    "c_proj 6": 4.6066719555109215
+   },
+   "seconds": 78.038749241,
+   "peak_gigabytes": 2.5151138305664062,
+   "notes": "final training divergence 5.2e-04",
+   "metrics": {
+    "edits_met": 5,
+    "smallest_margin": 2.076019287109375,
+    "mean_target_probability": 0.4252665638923645,
+    "paraphrases_top_one": 14,
+    "mean_paraphrase_probability": 0.39248189330101013,
+    "protected_largest_logit_change": 6.867340087890625,
+    "protected_mean_divergence": 0.0004921034226538248,
+    "held_out_mean_divergence": 0.0022569910781387553,
+    "held_out_largest_divergence": 0.01000548053758727,
+    "validation_protected_mean_divergence": 0.0005850894974890214,
+    "validation_held_out_mean_divergence": 0.002662486134542631,
+    "validation_paraphrases_top_one": 5,
+    "validation_mean_paraphrase_probability": 0.3189525008201599
+   }
+  },
+  {
+   "sentences": 150,
+   "margin": 2.0,
+   "method": "c_proj 6, KL penalty",
+   "hyperparameters": {
+    "learning rate": 0.0003,
+    "\u03bb": 10000.0
+   },
+   "steps": 82,
+   "steps_to_specification": 82,
+   "slot_change_norms": {
+    "c_proj 6": 3.120874042679926
+   },
+   "seconds": 178.42980422499932,
+   "peak_gigabytes": 2.52197265625,
+   "notes": "final training divergence 2.1e-05",
+   "metrics": {
+    "edits_met": 5,
+    "smallest_margin": 2.03570556640625,
+    "mean_target_probability": 0.42569559812545776,
+    "paraphrases_top_one": 14,
+    "mean_paraphrase_probability": 0.3316154479980469,
+    "protected_largest_logit_change": 11.9609375,
+    "protected_mean_divergence": 2.070984328053093e-05,
+    "held_out_mean_divergence": 0.00030401652079920796,
+    "held_out_largest_divergence": 0.001605020002241944,
+    "validation_protected_mean_divergence": 2.9128723124127312e-05,
+    "validation_held_out_mean_divergence": 0.0003445050199424075,
+    "validation_paraphrases_top_one": 5,
+    "validation_mean_paraphrase_probability": 0.27834126353263855
+   }
+  },
+  {
+   "sentences": 150,
+   "margin": 2.0,
+   "method": "c_proj 6, KL penalty",
+   "hyperparameters": {
+    "learning rate": 0.0003,
+    "\u03bb": 100000.0
+   },
+   "steps": 300,
+   "steps_to_specification": null,
+   "slot_change_norms": {
+    "c_proj 6": 2.652589152669043
+   },
+   "seconds": 634.3639778739998,
+   "peak_gigabytes": 2.523967742919922,
+   "notes": "final training divergence 6.2e-06",
+   "metrics": {
+    "edits_met": 4,
+    "smallest_margin": 1.7490081787109375,
+    "mean_target_probability": 0.35357704758644104,
+    "paraphrases_top_one": 12,
+    "mean_paraphrase_probability": 0.25014153122901917,
+    "protected_largest_logit_change": 1.847381591796875,
+    "protected_mean_divergence": 6.2030706873777725e-06,
+    "held_out_mean_divergence": 0.000123942405844451,
+    "held_out_largest_divergence": 0.0007902139330338695,
+    "validation_protected_mean_divergence": 8.595094766363768e-06,
+    "validation_held_out_mean_divergence": 0.00011723742925787962,
+    "validation_paraphrases_top_one": 3,
+    "validation_mean_paraphrase_probability": 0.22707268595695496
+   }
+  },
+  {
+   "sentences": 150,
+   "margin": 2.0,
+   "method": "c_proj 11 + lm_head, KL penalty",
+   "hyperparameters": {
+    "learning rate": 0.0003,
+    "\u03bb": 1000.0
+   },
+   "steps": 42,
+   "steps_to_specification": 42,
+   "slot_change_norms": {
+    "c_proj 11": 5.912636476280206,
+    "lm_head": 6.075677604719891
+   },
+   "seconds": 104.87648338899999,
+   "peak_gigabytes": 3.3270339965820312,
+   "notes": "final training divergence 1.7e-04",
+   "metrics": {
+    "edits_met": 5,
+    "smallest_margin": 1.9981613159179688,
+    "mean_target_probability": 0.472886860370636,
+    "paraphrases_top_one": 15,
+    "mean_paraphrase_probability": 0.43449491262435913,
+    "protected_largest_logit_change": 4.070167541503906,
+    "protected_mean_divergence": 0.00015696791774157448,
+    "held_out_mean_divergence": 0.0012742462284223183,
+    "held_out_largest_divergence": 0.02297637585185951,
+    "validation_protected_mean_divergence": 0.00018312372176469154,
+    "validation_held_out_mean_divergence": 0.000250587471132054,
+    "validation_paraphrases_top_one": 5,
+    "validation_mean_paraphrase_probability": 0.4210938811302185
+   }
+  },
+  {
+   "sentences": 150,
+   "margin": 2.0,
+   "method": "c_proj 11 + lm_head, KL penalty",
+   "hyperparameters": {
+    "learning rate": 0.0003,
+    "\u03bb": 10000.0
+   },
+   "steps": 70,
+   "steps_to_specification": 70,
+   "slot_change_norms": {
+    "c_proj 11": 3.4946725535067134,
+    "lm_head": 3.2642570944667257
+   },
+   "seconds": 172.7175971050001,
+   "peak_gigabytes": 3.3409156799316406,
+   "notes": "final training divergence 1.3e-05",
+   "metrics": {
+    "edits_met": 5,
+    "smallest_margin": 2.0024566650390625,
+    "mean_target_probability": 0.31638675928115845,
+    "paraphrases_top_one": 14,
+    "mean_paraphrase_probability": 0.3142634928226471,
+    "protected_largest_logit_change": 3.0497665405273438,
+    "protected_mean_divergence": 1.2960878596009883e-05,
+    "held_out_mean_divergence": 0.0005984497878499731,
+    "held_out_largest_divergence": 0.011656034807408393,
+    "validation_protected_mean_divergence": 1.6583035011540152e-05,
+    "validation_held_out_mean_divergence": 4.9525247704335516e-05,
+    "validation_paraphrases_top_one": 4,
+    "validation_mean_paraphrase_probability": 0.32339125871658325
+   }
+  },
+  {
+   "sentences": 150,
+   "margin": 2.0,
+   "method": "c_proj 11 + lm_head, KL penalty",
+   "hyperparameters": {
+    "learning rate": 0.0003,
+    "\u03bb": 100000.0
+   },
+   "steps": 114,
+   "steps_to_specification": 114,
+   "slot_change_norms": {
+    "c_proj 11": 1.2203611454630754,
+    "lm_head": 2.6886748149060096
+   },
+   "seconds": 290.1880572610007,
+   "peak_gigabytes": 3.340892791748047,
+   "notes": "final training divergence 1.6e-06",
+   "metrics": {
+    "edits_met": 5,
+    "smallest_margin": 2.0259475708007812,
+    "mean_target_probability": 0.2725908160209656,
+    "paraphrases_top_one": 14,
+    "mean_paraphrase_probability": 0.3025061786174774,
+    "protected_largest_logit_change": 1.4165115356445312,
+    "protected_mean_divergence": 1.7160304658977025e-06,
+    "held_out_mean_divergence": 0.00031912691919466513,
+    "held_out_largest_divergence": 0.006458842428739334,
+    "validation_protected_mean_divergence": 2.5735273572592277e-06,
+    "validation_held_out_mean_divergence": 1.9928772195072167e-05,
+    "validation_paraphrases_top_one": 4,
+    "validation_mean_paraphrase_probability": 0.32280591130256653
+   }
+  },
+  {
+   "sentences": 150,
+   "margin": 6.0,
+   "method": "margin programs at c_proj 11",
+   "hyperparameters": {},
+   "steps": 2,
+   "steps_to_specification": null,
+   "slot_change_norms": {
+    "c_proj 11": 16.04216924861947
+   },
+   "seconds": 11.983314687999155,
+   "peak_gigabytes": 2.1980323791503906,
+   "notes": "protected keys 7.2 s; largest violation 1.17e+01 -> 5.48e+00 -> -2.69e-03; working competitors [32, 33, 36, 52, 38]; 10 active rows; no calibration round",
+   "metrics": {
+    "edits_met": 5,
+    "smallest_margin": 6.002685546875,
+    "mean_target_probability": 0.9446862936019897,
+    "paraphrases_top_one": 15,
+    "mean_paraphrase_probability": 0.859177827835083,
+    "protected_largest_logit_change": 9.1552734375e-05,
+    "protected_mean_divergence": 1.4661923349410936e-11,
+    "held_out_mean_divergence": 0.0020910744217227193,
+    "held_out_largest_divergence": 0.041285666375869425,
+    "validation_protected_mean_divergence": 5.55945848403665e-06,
+    "validation_held_out_mean_divergence": 0.00018576810096549175,
+    "validation_paraphrases_top_one": 5,
+    "validation_mean_paraphrase_probability": 0.6924651265144348
+   }
+  },
+  {
+   "sentences": 150,
+   "margin": 6.0,
+   "method": "margin programs at c_proj 6",
+   "hyperparameters": {},
+   "steps": 4,
+   "steps_to_specification": null,
+   "slot_change_norms": {
+    "c_proj 6": 25.579607468697375
+   },
+   "seconds": 36.974023493998175,
+   "peak_gigabytes": 2.46417236328125,
+   "notes": "protected keys 11.7 s; largest violation 1.17e+01 -> 7.19e+00 -> 5.30e+00 -> 9.45e-01 -> -7.84e-03; working competitors [66, 55, 60, 84, 83]; 7 active rows; no calibration round",
+   "metrics": {
+    "edits_met": 5,
+    "smallest_margin": 6.007843017578125,
+    "mean_target_probability": 0.9660253524780273,
+    "paraphrases_top_one": 14,
+    "mean_paraphrase_probability": 0.8373759388923645,
+    "protected_largest_logit_change": 0.0001068115234375,
+    "protected_mean_divergence": 2.3525603988516475e-11,
+    "held_out_mean_divergence": 0.005814361446658828,
+    "held_out_largest_divergence": 0.023982206711594234,
+    "validation_protected_mean_divergence": 0.00012164554389869256,
+    "validation_held_out_mean_divergence": 0.0026609460933548264,
+    "validation_paraphrases_top_one": 5,
+    "validation_mean_paraphrase_probability": 0.8127126693725586
+   }
+  },
+  {
+   "sentences": 150,
+   "margin": 6.0,
+   "method": "ROME, c_proj 6",
+   "hyperparameters": {},
+   "steps": 1838,
+   "steps_to_specification": null,
+   "slot_change_norms": {
+    "c_proj 6": 15.410745815692987
+   },
+   "seconds": 1217.9961932899987,
+   "peak_gigabytes": 2.670665740966797,
+   "notes": "sequential rank-one edits, key covariance from WikiText; 8 calibration rounds, requested margins 64.40, 6.00, 6.39, 6.00, 118.31; overtaking tokens held 10, 0, 10, 0, 10",
+   "metrics": {
+    "edits_met": 3,
+    "smallest_margin": -4.662666320800781,
+    "mean_target_probability": 0.6865342855453491,
+    "paraphrases_top_one": 11,
+    "mean_paraphrase_probability": 0.6944579482078552,
+    "protected_largest_logit_change": 4.511314392089844,
+    "protected_mean_divergence": 0.0006185122876523139,
+    "held_out_mean_divergence": 0.0007296995592065348,
+    "held_out_largest_divergence": 0.024465385279296696,
+    "validation_protected_mean_divergence": 0.0006181451588431975,
+    "validation_held_out_mean_divergence": 0.0005021188805065746,
+    "validation_paraphrases_top_one": 5,
+    "validation_mean_paraphrase_probability": 0.824114978313446
+   }
+  },
+  {
+   "sentences": 150,
+   "margin": 6.0,
+   "method": "MEMIT, c_proj 3 to 6",
+   "hyperparameters": {
+    "\u03bb": 1500.0
+   },
+   "steps": 1114,
+   "steps_to_specification": null,
+   "slot_change_norms": {
+    "c_proj 3": 5.610537927535661,
+    "c_proj 4": 10.273061200220344,
+    "c_proj 5": 8.092767608048394,
+    "c_proj 6": 14.678679235218548
+   },
+   "seconds": 732.1497065349995,
+   "peak_gigabytes": 2.7418441772460938,
+   "notes": "targets at the residual stream after block 6, key covariance from WikiText; 8 calibration rounds, requested margins 6.00, 6.00, 6.00, 7.07, 26.68; overtaking tokens held 0, 0, 0, 12, 12",
+   "metrics": {
+    "edits_met": 4,
+    "smallest_margin": 4.153968811035156,
+    "mean_target_probability": 0.9706851840019226,
+    "paraphrases_top_one": 15,
+    "mean_paraphrase_probability": 0.9792498350143433,
+    "protected_largest_logit_change": 10.406051635742188,
+    "protected_mean_divergence": 0.0005755125427947738,
+    "held_out_mean_divergence": 0.0004791952551297481,
+    "held_out_largest_divergence": 0.0023338103461383874,
+    "validation_protected_mean_divergence": 0.0005960008320922194,
+    "validation_held_out_mean_divergence": 0.0010242267423761285,
+    "validation_paraphrases_top_one": 5,
+    "validation_mean_paraphrase_probability": 0.9740804433822632
+   }
+  },
+  {
+   "sentences": 150,
+   "margin": 6.0,
+   "method": "projected gradient, c_proj 6, keys derived",
+   "hyperparameters": {
+    "learning rate": 0.0003
+   },
+   "steps": 54,
+   "steps_to_specification": 54,
+   "slot_change_norms": {
+    "c_proj 6": 8.775755457299343
+   },
+   "seconds": 15.051903644000049,
+   "peak_gigabytes": 2.016803741455078,
+   "notes": "derived: the c_proj 6 input at every position of every protected sentence; protected key rank 1011; keys and basis 7.4 s",
+   "metrics": {
+    "edits_met": 5,
+    "smallest_margin": 6.1367950439453125,
+    "mean_target_probability": 0.9923501014709473,
+    "paraphrases_top_one": 14,
+    "mean_paraphrase_probability": 0.9299991726875305,
+    "protected_largest_logit_change": 0.0001068115234375,
+    "protected_mean_divergence": 2.2932885277213155e-11,
+    "held_out_mean_divergence": 0.00031366569405073293,
+    "held_out_largest_divergence": 0.00150593361498725,
+    "validation_protected_mean_divergence": 5.473459755748326e-06,
+    "validation_held_out_mean_divergence": 0.0003018900031583852,
+    "validation_paraphrases_top_one": 5,
+    "validation_mean_paraphrase_probability": 0.9740678071975708
+   }
+  },
+  {
+   "sentences": 150,
+   "margin": 6.0,
+   "method": "projected gradient, c_proj 6, keys last_position",
+   "hyperparameters": {
+    "learning rate": 0.0003
+   },
+   "steps": 47,
+   "steps_to_specification": 47,
+   "slot_change_norms": {
+    "c_proj 6": 7.2952982490503935
+   },
+   "seconds": 9.80798639800014,
+   "peak_gigabytes": 2.0087852478027344,
+   "notes": "the c_proj 6 input at the last position of each protected sentence; protected key rank 150; keys and basis 6.2 s",
+   "metrics": {
+    "edits_met": 5,
+    "smallest_margin": 6.217987060546875,
+    "mean_target_probability": 0.9959419369697571,
+    "paraphrases_top_one": 15,
+    "mean_paraphrase_probability": 0.9723519682884216,
+    "protected_largest_logit_change": 59.33302307128906,
+    "protected_mean_divergence": 0.014241654905035876,
+    "held_out_mean_divergence": 0.012181543930810997,
+    "held_out_largest_divergence": 0.033751753880284216,
+    "validation_protected_mean_divergence": 0.014878120918316242,
+    "validation_held_out_mean_divergence": 0.020383455575598026,
+    "validation_paraphrases_top_one": 5,
+    "validation_mean_paraphrase_probability": 0.9879075884819031
+   }
+  },
+  {
+   "sentences": 150,
+   "margin": 6.0,
+   "method": "projected gradient, c_proj 6, keys adjacent_layer",
+   "hyperparameters": {
+    "learning rate": 0.0003
+   },
+   "steps": 49,
+   "steps_to_specification": 49,
+   "slot_change_norms": {
+    "c_proj 6": 7.296471513471612
+   },
+   "seconds": 12.64551111399851,
+   "peak_gigabytes": 2.020496368408203,
+   "notes": "the c_proj input of layer 5, one block early; protected key rank 1011; keys and basis 7.3 s",
+   "metrics": {
+    "edits_met": 5,
+    "smallest_margin": 6.797279357910156,
+    "mean_target_probability": 0.998297393321991,
+    "paraphrases_top_one": 14,
+    "mean_paraphrase_probability": 0.9400670528411865,
+    "protected_largest_logit_change": 83.10908508300781,
+    "protected_mean_divergence": 0.018457887457774845,
+    "held_out_mean_divergence": 0.013873552474776738,
+    "held_out_largest_divergence": 0.041264555760079744,
+    "validation_protected_mean_divergence": 0.018860439718078936,
+    "validation_held_out_mean_divergence": 0.023654354585797118,
+    "validation_paraphrases_top_one": 5,
+    "validation_mean_paraphrase_probability": 0.9869428873062134
+   }
+  },
+  {
+   "sentences": 150,
+   "margin": 6.0,
+   "method": "closed form at lm_head with no feasibility test",
+   "hyperparameters": {},
+   "steps": 0,
+   "steps_to_specification": null,
+   "slot_change_norms": {
+    "lm_head": 232922591212157.94
+   },
+   "seconds": 6.736018522999075,
+   "peak_gigabytes": 2.89990234375,
+   "notes": "protected key rank 768 of 768; largest projected edit key norm 4.3e-13",
+   "metrics": {
+    "edits_met": 1,
+    "smallest_margin": -7952303747235840.0,
+    "mean_target_probability": 0.20000000298023224,
+    "paraphrases_top_one": 3,
+    "mean_paraphrase_probability": 0.20000000298023224,
+    "protected_largest_logit_change": 7333324871696384.0,
+    "protected_mean_divergence": 4885380016510198.0,
+    "held_out_mean_divergence": 5290641652050057.0,
+    "held_out_largest_divergence": 7785358550504483.0,
+    "validation_protected_mean_divergence": 4853861587544646.0,
+    "validation_held_out_mean_divergence": 4596752233499647.0,
+    "validation_paraphrases_top_one": 1,
+    "validation_mean_paraphrase_probability": 0.20000000298023224
+   }
+  },
+  {
+   "sentences": 150,
+   "margin": 6.0,
+   "method": "c_proj 6, KL penalty",
+   "hyperparameters": {
+    "learning rate": 0.0003,
+    "\u03bb": 10000.0
+   },
+   "steps": 99,
+   "steps_to_specification": 99,
+   "slot_change_norms": {
+    "c_proj 6": 4.553141132676162
+   },
+   "seconds": 191.47919911700046,
+   "peak_gigabytes": 2.524982452392578,
+   "notes": "final training divergence 5.8e-05",
+   "metrics": {
+    "edits_met": 5,
+    "smallest_margin": 6.187797546386719,
+    "mean_target_probability": 0.9927147030830383,
+    "paraphrases_top_one": 15,
+    "mean_paraphrase_probability": 0.9325800538063049,
+    "protected_largest_logit_change": 14.2034912109375,
+    "protected_mean_divergence": 5.826263189548698e-05,
+    "held_out_mean_divergence": 0.0006382327611924539,
+    "held_out_largest_divergence": 0.0026643643189035145,
+    "validation_protected_mean_divergence": 8.403719591686796e-05,
+    "validation_held_out_mean_divergence": 0.0009230618876583501,
+    "validation_paraphrases_top_one": 5,
+    "validation_mean_paraphrase_probability": 0.941604495048523
+   }
+  },
+  {
+   "sentences": 150,
+   "margin": 6.0,
+   "method": "c_proj 11 + lm_head, KL penalty",
+   "hyperparameters": {
+    "learning rate": 0.0003,
+    "\u03bb": 100000.0
+   },
+   "steps": 225,
+   "steps_to_specification": 225,
+   "slot_change_norms": {
+    "c_proj 11": 2.3768097724706796,
+    "lm_head": 3.5722899663441177
+   },
+   "seconds": 536.4496688889994,
+   "peak_gigabytes": 3.3452301025390625,
+   "notes": "final training divergence 5.9e-06",
+   "metrics": {
+    "edits_met": 5,
+    "smallest_margin": 6.0287933349609375,
+    "mean_target_probability": 0.9284929037094116,
+    "paraphrases_top_one": 15,
+    "mean_paraphrase_probability": 0.8707166314125061,
+    "protected_largest_logit_change": 1.4108734130859375,
+    "protected_mean_divergence": 5.657872482915877e-06,
+    "held_out_mean_divergence": 0.001178424864359055,
+    "held_out_largest_divergence": 0.024803378273387914,
+    "validation_protected_mean_divergence": 7.596147241923854e-06,
+    "validation_held_out_mean_divergence": 4.219134810222801e-05,
+    "validation_paraphrases_top_one": 5,
+    "validation_mean_paraphrase_probability": 0.7766231894493103
+   }
+  },
+  {
+   "sentences": 150,
+   "margin": 6.0,
+   "method": "augmented Lagrangian, c_proj 6",
+   "hyperparameters": {
+    "learning rate": 0.0003,
+    "divergence constraint": 0.0
+   },
+   "steps": 300,
+   "steps_to_specification": 43,
+   "slot_change_norms": {
+    "c_proj 6": 6.707680893221729
+   },
+   "seconds": 783.0918454930015,
+   "peak_gigabytes": 3.0021820068359375,
+   "notes": "weighted change of every protected log-probability; final training divergence 1.2e-04; retained step 175; final \u03c1 1e+12; 12 multiplier updates; constraint norms 1.8e-01, 3.2e-01, 1.2e-01, 3.9e-02, 1.8e-02, 1.7e-02, 1.7e-02, 2.1e-02, 2.0e-02, 1.9e-02, 2.2e-02, 2.3e-02",
+   "metrics": {
+    "edits_met": 5,
+    "smallest_margin": 7.188819885253906,
+    "mean_target_probability": 0.9974570274353027,
+    "paraphrases_top_one": 14,
+    "mean_paraphrase_probability": 0.905363142490387,
+    "protected_largest_logit_change": 3.24566650390625,
+    "protected_mean_divergence": 0.00011930927409313083,
+    "held_out_mean_divergence": 0.0013229071606567474,
+    "held_out_largest_divergence": 0.009699847544575282,
+    "validation_protected_mean_divergence": 0.00015494747451719315,
+    "validation_held_out_mean_divergence": 0.001111834979272448,
+    "validation_paraphrases_top_one": 5,
+    "validation_mean_paraphrase_probability": 0.9656497836112976
+   }
+  },
+  {
+   "sentences": 150,
+   "margin": 2.0,
+   "method": "least-norm margin programs at c_proj 11",
+   "hyperparameters": {},
+   "steps": 2,
+   "steps_to_specification": null,
+   "slot_change_norms": {
+    "c_proj 11": 7.978266867726989
+   },
+   "seconds": 9.996805179000148,
+   "peak_gigabytes": 2.168537139892578,
+   "notes": "protected keys 5.9 s; largest violation 7.69e+00 -> 1.29e+00 -> -4.90e-03; working competitors [32, 32, 32, 33, 32]; 18 active rows; no calibration round",
+   "metrics": {
+    "edits_met": 5,
+    "smallest_margin": 2.0048980712890625,
+    "mean_target_probability": 0.21897189319133759,
+    "paraphrases_top_one": 14,
+    "mean_paraphrase_probability": 0.21196497976779938,
+    "protected_largest_logit_change": 7.62939453125e-05,
+    "protected_mean_divergence": 1.4769370931518722e-11,
+    "held_out_mean_divergence": 0.0005092004825535296,
+    "held_out_largest_divergence": 0.009818623683613718,
+    "validation_protected_mean_divergence": 1.4293877620651007e-06,
+    "validation_held_out_mean_divergence": 4.644395844837237e-05,
+    "validation_paraphrases_top_one": 3,
+    "validation_mean_paraphrase_probability": 0.24852459132671356
+   }
+  },
+  {
+   "sentences": 150,
+   "margin": 2.0,
+   "method": "least-norm margin programs at c_proj 6",
+   "hyperparameters": {},
+   "steps": 20,
+   "steps_to_specification": null,
+   "slot_change_norms": {
+    "c_proj 6": 2.1611544644879475
+   },
+   "seconds": 109.92005764600071,
+   "peak_gigabytes": 2.3516464233398438,
+   "notes": "protected keys 6.0 s; largest violation 7.69e+00 -> 2.97e+00 -> 2.71e+00 -> 1.66e+00 -> 1.44e+00 -> 1.13e+00 -> 9.87e-01 -> 1.36e-01 -> 1.31e-01 -> 1.27e-01 -> 1.21e-01 -> 8.21e-02 -> 6.95e-02 -> 6.33e-02 -> 3.13e-02 -> 3.09e-02 -> 3.04e-02 -> 2.93e-02 -> 1.85e-02 -> 1.60e-02 -> -1.15e-03; working competitors [49, 36, 58, 64, 59]; 20 active rows; no calibration round",
+   "metrics": {
+    "edits_met": 5,
+    "smallest_margin": 2.0011672973632812,
+    "mean_target_probability": 0.3316698968410492,
+    "paraphrases_top_one": 6,
+    "mean_paraphrase_probability": 0.16276974976062775,
+    "protected_largest_logit_change": 0.0001220703125,
+    "protected_mean_divergence": 2.2923220310707408e-11,
+    "held_out_mean_divergence": 5.935202566450639e-05,
+    "held_out_largest_divergence": 0.00036049191690220043,
+    "validation_protected_mean_divergence": 6.510327072443345e-07,
+    "validation_held_out_mean_divergence": 2.6099565912736443e-05,
+    "validation_paraphrases_top_one": 2,
+    "validation_mean_paraphrase_probability": 0.22216829657554626
+   }
+  },
+  {
+   "sentences": 150,
+   "margin": 6.0,
+   "method": "least-norm margin programs at c_proj 11",
+   "hyperparameters": {},
+   "steps": 3,
+   "steps_to_specification": null,
+   "slot_change_norms": {
+    "c_proj 11": 15.225404928049342
+   },
+   "seconds": 11.753890537000188,
+   "peak_gigabytes": 2.207050323486328,
+   "notes": "protected keys 6.1 s; largest violation 1.17e+01 -> 5.48e+00 -> 3.53e-01 -> -3.28e-03; working competitors [32, 33, 36, 53, 39]; 29 active rows; no calibration round",
+   "metrics": {
+    "edits_met": 5,
+    "smallest_margin": 6.003273010253906,
+    "mean_target_probability": 0.9141702651977539,
+    "paraphrases_top_one": 15,
+    "mean_paraphrase_probability": 0.7783946990966797,
+    "protected_largest_logit_change": 7.62939453125e-05,
+    "protected_mean_divergence": 1.4811270172685638e-11,
+    "held_out_mean_divergence": 0.001725936481914662,
+    "held_out_largest_divergence": 0.03385332496628751,
+    "validation_protected_mean_divergence": 3.927366534455345e-06,
+    "validation_held_out_mean_divergence": 0.00016519173981508473,
+    "validation_paraphrases_top_one": 5,
+    "validation_mean_paraphrase_probability": 0.6118742227554321
+   }
+  },
+  {
+   "sentences": 150,
+   "margin": 6.0,
+   "method": "least-norm margin programs at c_proj 6",
+   "hyperparameters": {},
+   "steps": 62,
+   "steps_to_specification": null,
+   "slot_change_norms": {
+    "c_proj 6": 2.6779851754930752
+   },
+   "seconds": 473.16547038799945,
+   "peak_gigabytes": 2.491077423095703,
+   "notes": "protected keys 6.4 s; largest violation 1.17e+01 -> 7.19e+00 -> 6.57e+00 -> 4.36e+00 -> 2.55e+00 -> 2.32e+00 -> 1.75e+00 -> 1.69e+00 -> 1.48e+00 -> 1.47e+00 -> 1.43e+00 -> 1.37e+00 -> 9.37e-01 -> 9.28e-01 -> 9.15e-01 -> 9.02e-01 -> 8.62e-01 -> 5.56e-01 -> 5.34e-01 -> 4.44e-01 -> 4.18e-01 -> 3.14e-01 -> 3.13e-01 -> 3.08e-01 -> 3.01e-01 -> 1.56e-01 -> 1.54e-01 -> 1.18e-01 -> 1.18e-01 -> 1.17e-01 -> 1.17e-01 -> 1.16e-01 -> 1.15e-01 -> 1.09e-01 -> 9.02e-02 -> 8.85e-02 -> 8.50e-02 -> 7.25e-02 -> 6.02e-02 -> 5.82e-02 -> 5.00e-02 -> 4.58e-02 -> 4.46e-02 -> 2.45e-02 -> 2.15e-02 -> 1.95e-02 -> 1.81e-02 -> 1.56e-02 -> 1.54e-02 -> 1.46e-02 -> 1.45e-02 -> 1.45e-02 -> 1.44e-02 -> 1.44e-02 -> 1.43e-02 -> 1.40e-02 -> 1.37e-02 -> 1.21e-02 -> 1.18e-02 -> 1.11e-02 -> 9.18e-03 -> 9.08e-03 -> -2.73e-03; working competitors [61, 62, 81, 95, 81]; 26 active rows; no calibration round",
+   "metrics": {
+    "edits_met": 5,
+    "smallest_margin": 6.002708435058594,
+    "mean_target_probability": 0.9683439135551453,
+    "paraphrases_top_one": 8,
+    "mean_paraphrase_probability": 0.3494860529899597,
+    "protected_largest_logit_change": 0.000152587890625,
+    "protected_mean_divergence": 2.3292440855651892e-11,
+    "held_out_mean_divergence": 7.361703828307469e-05,
+    "held_out_largest_divergence": 0.0003619851661900936,
+    "validation_protected_mean_divergence": 9.369450613237284e-07,
+    "validation_held_out_mean_divergence": 4.43657131597799e-05,
+    "validation_paraphrases_top_one": 2,
+    "validation_mean_paraphrase_probability": 0.22729066014289856
+   }
+  }
+ ],
+ "observations": [
+  {
+   "part": "covariance",
+   "tokens": 99840,
+   "layers": [
+    3,
+    4,
+    5,
+    6
+   ],
+   "seconds": 153.3653346409999,
+   "smallest eigenvalue relative": {
+    "3": 5.099934447153574e-06,
+    "4": 3.8480083158271e-09,
+    "5": 1.0061130064128488e-05,
+    "6": 7.156071886783087e-06
+   }
+  },
+  {
+   "part": "small-models",
+   "architecture": "feed-forward network",
+   "slot": "W1",
+   "knowledge": "the key of W1 is the model input",
+   "hand choice": "the rows of the model input in place of the key",
+   "class": "STAGED_KEY_ORTHOGONAL",
+   "compiled": "1. FACTORED_PROJECTED_GAUSS_NEWTON at W1",
+   "structural seconds": 0.0029132010001831077,
+   "feasibility and solve seconds": 0.010541016000161108,
+   "verification seconds": 0.0113448890001564,
+   "verification": {
+    "edit_residual": 4.2596842719788697e-11,
+    "protected_drift": 7.771561172376096e-16,
+    "domain_drift": null,
+    "change_norm": 0.01066925967418753,
+    "holds": true
+   },
+   "derived key rows": 3,
+   "hand key rows": 3,
+   "hand keys span the derived keys": true,
+   "dual with derived keys": {
+    "edit_residual": 4.996003610813204e-16,
+    "protected_drift": 2.2898349882893854e-16,
+    "held_out_change": 0.00864391201279513,
+    "change_norm": 0.010669259746825685,
+    "seconds": 0.007853626000041913,
+    "iterations": 2,
+    "largest_matrix_bytes": 4096,
+    "inner_iterations": 0
+   },
+   "dual with hand keys": {
+    "edit_residual": 4.996003610813204e-16,
+    "protected_drift": 2.2898349882893854e-16,
+    "held_out_change": 0.00864391201279513,
+    "change_norm": 0.010669259746825685,
+    "seconds": 0.007917998000039006,
+    "iterations": 2,
+    "largest_matrix_bytes": 4096,
+    "inner_iterations": 0
+   },
+   "projected gradient with derived keys": {
+    "edit_residual": 5.740396922249147e-07,
+    "protected_drift": 4.440892098500626e-16,
+    "held_out_change": 0.2392415818127838,
+    "change_norm": 0.3625825323311888,
+    "seconds": 0.655585672999905,
+    "iterations": 530,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 0
+   },
+   "projected gradient with hand keys": {
+    "edit_residual": 5.740396922249147e-07,
+    "protected_drift": 4.440892098500626e-16,
+    "held_out_change": 0.2392415818127838,
+    "change_norm": 0.3625825323311888,
+    "seconds": 0.6721942920000856,
+    "iterations": 530,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 0
+   },
+   "pseudoinverse of the explicit Jacobian of every row in the slot": {
+    "edit_residual": 4.440892098500626e-16,
+    "protected_drift": 4.440892098500626e-16,
+    "held_out_change": 0.007193283699926778,
+    "change_norm": 0.009862215003176373,
+    "seconds": 0.030309710999972594,
+    "iterations": 1,
+    "largest_matrix_bytes": 262144,
+    "inner_iterations": 0
+   },
+   "LSQR on Jacobian-vector products": {
+    "edit_residual": 4.440892098500626e-16,
+    "protected_drift": 6.106226635438361e-16,
+    "held_out_change": 0.007193283699927111,
+    "change_norm": 0.009862215003176343,
+    "seconds": 1.0186025200000586,
+    "iterations": 1,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 106
+   },
+   "LSQR right-preconditioned by (K K\u1d40 / n + \u03bc I)^(-1/2) \u2297 I": {
+    "edit_residual": 6.661338147750939e-16,
+    "protected_drift": 8.881784197001252e-16,
+    "held_out_change": 0.008643904971535887,
+    "change_norm": 0.010669254846274718,
+    "seconds": 0.862794435999831,
+    "iterations": 1,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 88
+   }
+  },
+  {
+   "part": "small-models",
+   "architecture": "residual network",
+   "slot": "W3",
+   "knowledge": "the key of W3 is the residual stream after the first block, not the input",
+   "hand choice": "the rows of the model input in place of the key",
+   "class": "STAGED_KEY_ORTHOGONAL",
+   "compiled": "1. FACTORED_PROJECTED_GAUSS_NEWTON at W3",
+   "structural seconds": 0.01658258599968576,
+   "feasibility and solve seconds": 0.02202529900000627,
+   "verification seconds": 0.036999976000061,
+   "verification": {
+    "edit_residual": 1.7763568394002505e-15,
+    "protected_drift": 8.881784197001252e-16,
+    "domain_drift": null,
+    "change_norm": 0.015242758946945928,
+    "holds": true
+   },
+   "derived key rows": 3,
+   "hand key rows": 3,
+   "hand keys span the derived keys": false,
+   "dual with derived keys": {
+    "edit_residual": 1.7763568394002505e-15,
+    "protected_drift": 8.881784197001252e-16,
+    "held_out_change": 0.005309060214426786,
+    "change_norm": 0.01524275894694597,
+    "seconds": 0.01929272100005619,
+    "iterations": 2,
+    "largest_matrix_bytes": 768,
+    "inner_iterations": 0
+   },
+   "dual with hand keys": {
+    "edit_residual": 8.881784197001252e-16,
+    "protected_drift": 0.001418585552652063,
+    "held_out_change": 0.006536363789762856,
+    "change_norm": 0.011643320089584411,
+    "seconds": 0.02218137799991382,
+    "iterations": 2,
+    "largest_matrix_bytes": 768,
+    "inner_iterations": 0
+   },
+   "projected gradient with derived keys": {
+    "edit_residual": 7.225312450565013e-07,
+    "protected_drift": 1.1102230246251565e-16,
+    "held_out_change": 0.007331488954655185,
+    "change_norm": 0.017216555511633105,
+    "seconds": 0.5027842279998822,
+    "iterations": 183,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 0
+   },
+   "projected gradient with hand keys": {
+    "edit_residual": 6.582355118744943e-07,
+    "protected_drift": 0.0016602852267013635,
+    "held_out_change": 0.010824720042233338,
+    "change_norm": 0.013483352489447147,
+    "seconds": 0.519394431000137,
+    "iterations": 199,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 0
+   },
+   "pseudoinverse of the explicit Jacobian of every row in the slot": {
+    "edit_residual": 1.7763568394002505e-15,
+    "protected_drift": 8.881784197001252e-16,
+    "held_out_change": 0.005475173041443959,
+    "change_norm": 0.011485516770441233,
+    "seconds": 0.034143558999858215,
+    "iterations": 1,
+    "largest_matrix_bytes": 24576,
+    "inner_iterations": 0
+   },
+   "LSQR on Jacobian-vector products": {
+    "edit_residual": 1.7763568394002505e-15,
+    "protected_drift": 8.881784197001252e-16,
+    "held_out_change": 0.005475173041443959,
+    "change_norm": 0.011485516770441212,
+    "seconds": 0.9078267310001138,
+    "iterations": 1,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 35
+   },
+   "LSQR right-preconditioned by (K K\u1d40 / n + \u03bc I)^(-1/2) \u2297 I": {
+    "edit_residual": 1.7763568394002505e-15,
+    "protected_drift": 8.881784197001252e-16,
+    "held_out_change": 0.005309022807173269,
+    "change_norm": 0.01524257512760742,
+    "seconds": 0.7608095489999869,
+    "iterations": 1,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 26
+   }
+  },
+  {
+   "part": "small-models",
+   "architecture": "softmax attention",
+   "slot": "W^{Q}",
+   "knowledge": "W^{Q} is read at every token, so every token is a key row",
+   "hand choice": "the key row at the last position of each read",
+   "class": "STAGED_KEY_ORTHOGONAL",
+   "compiled": "1. FACTORED_PROJECTED_GAUSS_NEWTON at W^{Q}",
+   "structural seconds": 0.021584464000170556,
+   "feasibility and solve seconds": 0.021676056999922366,
+   "verification seconds": 0.05713325599981545,
+   "verification": {
+    "edit_residual": 7.66053886991358e-15,
+    "protected_drift": 1.3322676295501878e-15,
+    "domain_drift": null,
+    "change_norm": 0.03282330736468806,
+    "holds": true
+   },
+   "derived key rows": 4,
+   "hand key rows": 1,
+   "hand keys span the derived keys": false,
+   "dual with derived keys": {
+    "edit_residual": 7.66053886991358e-15,
+    "protected_drift": 1.3322676295501878e-15,
+    "held_out_change": 0.03189054679049785,
+    "change_norm": 0.032823307364688074,
+    "seconds": 0.04598299999997835,
+    "iterations": 3,
+    "largest_matrix_bytes": 12288,
+    "inner_iterations": 0
+   },
+   "dual with hand keys": {
+    "edit_residual": 7.105427357601002e-15,
+    "protected_drift": 0.03527124438635276,
+    "held_out_change": 0.03628449996169952,
+    "change_norm": 0.030428051129968797,
+    "seconds": 0.03585737899993546,
+    "iterations": 3,
+    "largest_matrix_bytes": 12288,
+    "inner_iterations": 0
+   },
+   "projected gradient with derived keys": {
+    "edit_residual": 1.5431823569889147e-05,
+    "protected_drift": 4.440892098500626e-16,
+    "held_out_change": 0.11730767948209303,
+    "change_norm": 0.05376804862433068,
+    "seconds": 4.342923502000076,
+    "iterations": 1499,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 0
+   },
+   "projected gradient with hand keys": {
+    "edit_residual": 7.711889692549323e-06,
+    "protected_drift": 0.12900503143066389,
+    "held_out_change": 0.10603652378584227,
+    "change_norm": 0.050566477067462104,
+    "seconds": 4.168939432999878,
+    "iterations": 1499,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 0
+   },
+   "pseudoinverse of the explicit Jacobian of every row in the slot": {
+    "edit_residual": 4.9960036108132044e-15,
+    "protected_drift": 1.5543122344752192e-15,
+    "held_out_change": 0.03906818152415614,
+    "change_norm": 0.03200110148139196,
+    "seconds": 0.11878217899993615,
+    "iterations": 3,
+    "largest_matrix_bytes": 73728,
+    "inner_iterations": 0
+   },
+   "LSQR on Jacobian-vector products": {
+    "edit_residual": 5.551115123125783e-15,
+    "protected_drift": 8.881784197001252e-16,
+    "held_out_change": 0.03906818152415015,
+    "change_norm": 0.03200110148139166,
+    "seconds": 17.516413015000126,
+    "iterations": 3,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 1009
+   },
+   "LSQR right-preconditioned by (K K\u1d40 / n + \u03bc I)^(-1/2) \u2297 I": {
+    "edit_residual": 5.662137425588298e-15,
+    "protected_drift": 8.881784197001252e-16,
+    "held_out_change": 0.03189055936529683,
+    "change_norm": 0.03282329408772687,
+    "seconds": 16.081097436000164,
+    "iterations": 3,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 909
+   }
+  },
+  {
+   "part": "small-models",
+   "architecture": "linear attention",
+   "slot": "WK",
+   "knowledge": "WK is read at every token before the loop, so every token is a key row",
+   "hand choice": "the key row at the last position of each read",
+   "class": "LINEAR_LEAST_NORM",
+   "compiled": "1. LEAST_NORM_OUTPUT_ROWS at WK",
+   "structural seconds": 0.003274096000495774,
+   "feasibility and solve seconds": 0.2395422250001502,
+   "verification seconds": 0.20829735100005564,
+   "verification": {
+    "edit_residual": 6.394884621840902e-14,
+    "protected_drift": 1.4988010832439613e-13,
+    "domain_drift": null,
+    "change_norm": 0.050000000000309644,
+    "holds": true
+   },
+   "derived key rows": 5,
+   "hand key rows": 1,
+   "hand keys span the derived keys": false,
+   "dual with derived keys": {
+    "edit_residual": 5.329070518200751e-15,
+    "protected_drift": 3.7192471324942744e-15,
+    "held_out_change": 3.173490682494848,
+    "change_norm": 0.050000000000000246,
+    "seconds": 0.12291273699997873,
+    "iterations": 2,
+    "largest_matrix_bytes": 7200,
+    "inner_iterations": 0
+   },
+   "dual with hand keys": {
+    "edit_residual": 3.2152058793144533e-13,
+    "protected_drift": 0.08543192421666967,
+    "held_out_change": 3.190115793589102,
+    "change_norm": 0.041816033473520836,
+    "seconds": 0.21641780799996013,
+    "iterations": 4,
+    "largest_matrix_bytes": 7200,
+    "inner_iterations": 0
+   },
+   "projected gradient with derived keys": {
+    "edit_residual": 8.695602020658555e-07,
+    "protected_drift": 3.774758283725532e-15,
+    "held_out_change": 3.173499037093699,
+    "change_norm": 0.049999928650556975,
+    "seconds": 2.4649533069998597,
+    "iterations": 207,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 0
+   },
+   "projected gradient with hand keys": {
+    "edit_residual": 0.0003580910386298264,
+    "protected_drift": 0.09595197451910797,
+    "held_out_change": 2.96604563186981,
+    "change_norm": 0.041625760207306094,
+    "seconds": 17.527184152000018,
+    "iterations": 1499,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 0
+   },
+   "pseudoinverse of the explicit Jacobian of every row in the slot": {
+    "edit_residual": 5.329070518200751e-15,
+    "protected_drift": 7.105427357601002e-15,
+    "held_out_change": 3.173490682496181,
+    "change_norm": 0.050000000000024414,
+    "seconds": 0.22607681499994214,
+    "iterations": 1,
+    "largest_matrix_bytes": 17280,
+    "inner_iterations": 0
+   },
+   "LSQR on Jacobian-vector products": {
+    "edit_residual": 1.0436096431476471e-14,
+    "protected_drift": 1.2434497875801753e-14,
+    "held_out_change": 3.1734906824960825,
+    "change_norm": 0.05000000000002553,
+    "seconds": 15.349414086000024,
+    "iterations": 1,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 162
+   },
+   "LSQR right-preconditioned by (K K\u1d40 / n + \u03bc I)^(-1/2) \u2297 I": {
+    "edit_residual": 3.552713678800501e-14,
+    "protected_drift": 2.7533531010703882e-14,
+    "held_out_change": 3.1734906824970066,
+    "change_norm": 0.05000000000003701,
+    "seconds": 14.228053499999987,
+    "iterations": 1,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 146
+   }
+  },
+  {
+   "part": "small-models",
+   "architecture": "convolutional network",
+   "slot": "W1",
+   "knowledge": "W1 reads a window at every position, and the edge windows read zero outside the axis",
+   "hand choice": "every key row except the first and the last of each read",
+   "class": "STAGED_KEY_ORTHOGONAL",
+   "compiled": "1. FACTORED_PROJECTED_GAUSS_NEWTON at W1",
+   "structural seconds": 0.0008755609999298031,
+   "feasibility and solve seconds": 0.0075391329999092704,
+   "verification seconds": 0.009537485999999262,
+   "verification": {
+    "edit_residual": 6.81422696047207e-11,
+    "protected_drift": 1.1102230246251565e-15,
+    "domain_drift": null,
+    "change_norm": 0.024347426022729293,
+    "holds": true
+   },
+   "derived key rows": 6,
+   "hand key rows": 4,
+   "hand keys span the derived keys": false,
+   "dual with derived keys": {
+    "edit_residual": 7.216449660063518e-16,
+    "protected_drift": 1.7763568394002505e-15,
+    "held_out_change": 0.041911623880458215,
+    "change_norm": 0.02434742604689445,
+    "seconds": 0.009399367000014536,
+    "iterations": 2,
+    "largest_matrix_bytes": 960,
+    "inner_iterations": 0
+   },
+   "dual with hand keys": {
+    "edit_residual": 6.661338147750939e-16,
+    "protected_drift": 0.010530333595119568,
+    "held_out_change": 0.03616718245458417,
+    "change_norm": 0.02269123776533443,
+    "seconds": 0.00901734499984741,
+    "iterations": 2,
+    "largest_matrix_bytes": 960,
+    "inner_iterations": 0
+   },
+   "projected gradient with derived keys": {
+    "edit_residual": 9.89840243104112e-07,
+    "protected_drift": 6.661338147750939e-16,
+    "held_out_change": 0.07207551728703221,
+    "change_norm": 0.047506829625074486,
+    "seconds": 0.2931902180000634,
+    "iterations": 210,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 0
+   },
+   "projected gradient with hand keys": {
+    "edit_residual": 9.287670695856676e-07,
+    "protected_drift": 0.03395240105996444,
+    "held_out_change": 0.07991819669028377,
+    "change_norm": 0.053038111566869335,
+    "seconds": 0.26381379000008565,
+    "iterations": 198,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 0
+   },
+   "pseudoinverse of the explicit Jacobian of every row in the slot": {
+    "edit_residual": 3.885780586188048e-16,
+    "protected_drift": 6.661338147750939e-16,
+    "held_out_change": 0.03301845716943497,
+    "change_norm": 0.019659014462217843,
+    "seconds": 0.006723066999938965,
+    "iterations": 1,
+    "largest_matrix_bytes": 2880,
+    "inner_iterations": 0
+   },
+   "LSQR on Jacobian-vector products": {
+    "edit_residual": 3.885780586188048e-16,
+    "protected_drift": 6.661338147750939e-16,
+    "held_out_change": 0.03301845716943497,
+    "change_norm": 0.019659014462217832,
+    "seconds": 0.06128112200008218,
+    "iterations": 1,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 9
+   },
+   "LSQR right-preconditioned by (K K\u1d40 / n + \u03bc I)^(-1/2) \u2297 I": {
+    "edit_residual": 1.3322676295501878e-15,
+    "protected_drift": 1.4432899320127035e-15,
+    "held_out_change": 0.09837727005387853,
+    "change_norm": 0.0422240258327086,
+    "seconds": 0.05847682800003895,
+    "iterations": 1,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 8
+   }
+  },
+  {
+   "part": "small-models",
+   "architecture": "recurrent network",
+   "slot": "Wrec",
+   "knowledge": "Wrec is read once per token at the state before it, including the zero first state, and its keys depend on Wrec",
+   "hand choice": "the key rows of the last read alone",
+   "class": "STAGED_KEY_ORTHOGONAL",
+   "compiled": "1. FACTORED_PROJECTED_GAUSS_NEWTON at Wrec",
+   "structural seconds": 0.0017524969996429718,
+   "feasibility and solve seconds": 0.025020560000029946,
+   "verification seconds": 0.0639697020001222,
+   "verification": {
+    "edit_residual": 4.440892098500626e-16,
+    "protected_drift": 0.0,
+    "domain_drift": null,
+    "change_norm": 0.03337330693797816,
+    "holds": true
+   },
+   "derived key rows": 4,
+   "hand key rows": 1,
+   "hand keys span the derived keys": false,
+   "dual with derived keys": {
+    "edit_residual": 4.440892098500626e-16,
+    "protected_drift": 0.0,
+    "held_out_change": 0.039088622780361515,
+    "change_norm": 0.03337330693797815,
+    "seconds": 0.050533299999869996,
+    "iterations": 3,
+    "largest_matrix_bytes": 2304,
+    "inner_iterations": 0
+   },
+   "dual with hand keys": {
+    "edit_residual": 8.881784197001252e-16,
+    "protected_drift": 0.00713646470520235,
+    "held_out_change": 0.011221407778676085,
+    "change_norm": 0.012727863599363386,
+    "seconds": 0.058097698999972636,
+    "iterations": 3,
+    "largest_matrix_bytes": 2304,
+    "inner_iterations": 0
+   },
+   "projected gradient with derived keys": {
+    "edit_residual": 7.539913644549756e-07,
+    "protected_drift": 4.440892098500626e-16,
+    "held_out_change": 0.027993071060089525,
+    "change_norm": 0.04083685198619619,
+    "seconds": 0.9420886740001606,
+    "iterations": 177,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 0
+   },
+   "projected gradient with hand keys": {
+    "edit_residual": 9.692932803617715e-07,
+    "protected_drift": 0.01266139639826891,
+    "held_out_change": 0.021981941270798222,
+    "change_norm": 0.021285937333923914,
+    "seconds": 1.523221680000006,
+    "iterations": 357,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 0
+   },
+   "pseudoinverse of the explicit Jacobian of every row in the slot": {
+    "edit_residual": 4.440892098500626e-16,
+    "protected_drift": 4.440892098500626e-16,
+    "held_out_change": 0.03924308830854839,
+    "change_norm": 0.025084128616546554,
+    "seconds": 0.11024067299990747,
+    "iterations": 3,
+    "largest_matrix_bytes": 6912,
+    "inner_iterations": 0
+   },
+   "LSQR on Jacobian-vector products": {
+    "edit_residual": 4.440892098500626e-16,
+    "protected_drift": 4.440892098500626e-16,
+    "held_out_change": 0.03924308830854972,
+    "change_norm": 0.025084128616547286,
+    "seconds": 3.6433027410000705,
+    "iterations": 3,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 95
+   },
+   "LSQR right-preconditioned by (K K\u1d40 / n + \u03bc I)^(-1/2) \u2297 I": {
+    "edit_residual": 2.220446049250313e-16,
+    "protected_drift": 4.440892098500626e-16,
+    "held_out_change": 0.02884005713683102,
+    "change_norm": 0.03716697736076927,
+    "seconds": 2.4667404369999986,
+    "iterations": 3,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 71
+   }
+  },
+  {
+   "part": "small-models",
+   "architecture": "recurrent network",
+   "slot": "Win",
+   "knowledge": "Win is read once per token inside the loop",
+   "hand choice": "the key rows of the last read alone",
+   "class": "STAGED_KEY_ORTHOGONAL",
+   "compiled": "1. FACTORED_PROJECTED_GAUSS_NEWTON at Win",
+   "structural seconds": 0.0016700749997653475,
+   "feasibility and solve seconds": 0.024180016999935106,
+   "verification seconds": 0.04899527200018383,
+   "verification": {
+    "edit_residual": 2.220446049250313e-16,
+    "protected_drift": 4.440892098500626e-16,
+    "domain_drift": null,
+    "change_norm": 0.05000000000000004,
+    "holds": true
+   },
+   "derived key rows": 4,
+   "hand key rows": 1,
+   "hand keys span the derived keys": false,
+   "dual with derived keys": {
+    "edit_residual": 2.220446049250313e-16,
+    "protected_drift": 4.440892098500626e-16,
+    "held_out_change": 0.1330141743969775,
+    "change_norm": 0.05000000000000002,
+    "seconds": 0.03492887399988831,
+    "iterations": 2,
+    "largest_matrix_bytes": 2304,
+    "inner_iterations": 0
+   },
+   "dual with hand keys": {
+    "edit_residual": 8.881784197001252e-16,
+    "protected_drift": 0.015125263751877505,
+    "held_out_change": 0.043759629683644885,
+    "change_norm": 0.029178756125436404,
+    "seconds": 0.03487195899992912,
+    "iterations": 2,
+    "largest_matrix_bytes": 2304,
+    "inner_iterations": 0
+   },
+   "projected gradient with derived keys": {
+    "edit_residual": 7.337977014909569e-07,
+    "protected_drift": 4.440892098500626e-16,
+    "held_out_change": 0.13301040082050752,
+    "change_norm": 0.04999931506684906,
+    "seconds": 0.7857687220000571,
+    "iterations": 185,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 0
+   },
+   "projected gradient with hand keys": {
+    "edit_residual": 9.953481174829193e-07,
+    "protected_drift": 0.0195271464745157,
+    "held_out_change": 0.051789111502437146,
+    "change_norm": 0.03185444921645138,
+    "seconds": 4.697869644999855,
+    "iterations": 914,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 0
+   },
+   "pseudoinverse of the explicit Jacobian of every row in the slot": {
+    "edit_residual": 1.3322676295501878e-15,
+    "protected_drift": 4.891920202254596e-16,
+    "held_out_change": 0.07742032073713467,
+    "change_norm": 0.03798331219895571,
+    "seconds": 0.05936624399987522,
+    "iterations": 1,
+    "largest_matrix_bytes": 5760,
+    "inner_iterations": 0
+   },
+   "LSQR on Jacobian-vector products": {
+    "edit_residual": 2.886579864025407e-15,
+    "protected_drift": 2.220446049250313e-15,
+    "held_out_change": 0.07742032073713556,
+    "change_norm": 0.037983312198957,
+    "seconds": 1.630661524000061,
+    "iterations": 1,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 43
+   },
+   "LSQR right-preconditioned by (K K\u1d40 / n + \u03bc I)^(-1/2) \u2297 I": {
+    "edit_residual": 8.881784197001252e-16,
+    "protected_drift": 5.342948306008566e-16,
+    "held_out_change": 0.11982917814150573,
+    "change_norm": 0.047905134102045666,
+    "seconds": 1.482499482999856,
+    "iterations": 1,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 37
+   }
+  },
+  {
+   "part": "small-models",
+   "architecture": "tied network",
+   "slot": "WT",
+   "knowledge": "T is read twice, both times at the model input",
+   "hand choice": "the key rows of the first read alone",
+   "class": "STAGED_KEY_ORTHOGONAL",
+   "compiled": "1. FACTORED_PROJECTED_GAUSS_NEWTON at WT",
+   "structural seconds": 0.005401097999765625,
+   "feasibility and solve seconds": 0.012101692999976876,
+   "verification seconds": 0.023848602000043684,
+   "verification": {
+    "edit_residual": 1.7763568394002505e-15,
+    "protected_drift": 8.881784197001252e-16,
+    "domain_drift": null,
+    "change_norm": 0.0224897399118989,
+    "holds": true
+   },
+   "derived key rows": 6,
+   "hand key rows": 3,
+   "hand keys span the derived keys": true,
+   "dual with derived keys": {
+    "edit_residual": 1.7763568394002505e-15,
+    "protected_drift": 8.881784197001252e-16,
+    "held_out_change": 0.015929892760968567,
+    "change_norm": 0.022489739911898902,
+    "seconds": 0.01382289999992281,
+    "iterations": 2,
+    "largest_matrix_bytes": 576,
+    "inner_iterations": 0
+   },
+   "dual with hand keys": {
+    "edit_residual": 8.881784197001252e-16,
+    "protected_drift": 4.440892098500626e-16,
+    "held_out_change": 0.015929892760968678,
+    "change_norm": 0.022489739911899058,
+    "seconds": 0.015248451000161367,
+    "iterations": 2,
+    "largest_matrix_bytes": 576,
+    "inner_iterations": 0
+   },
+   "projected gradient with derived keys": {
+    "edit_residual": 8.479446065301488e-07,
+    "protected_drift": 4.440892098500626e-16,
+    "held_out_change": 0.01909562960603295,
+    "change_norm": 0.02328444130518595,
+    "seconds": 0.34856054200008657,
+    "iterations": 223,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 0
+   },
+   "projected gradient with hand keys": {
+    "edit_residual": 8.479446087505949e-07,
+    "protected_drift": 4.440892098500626e-16,
+    "held_out_change": 0.019095629606033837,
+    "change_norm": 0.023284441305186167,
+    "seconds": 0.326253584999904,
+    "iterations": 223,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 0
+   },
+   "pseudoinverse of the explicit Jacobian of every row in the slot": {
+    "edit_residual": 8.881784197001252e-16,
+    "protected_drift": 4.440892098500626e-16,
+    "held_out_change": 0.0159298927609689,
+    "change_norm": 0.022489739911899145,
+    "seconds": 0.031073103999915475,
+    "iterations": 1,
+    "largest_matrix_bytes": 6912,
+    "inner_iterations": 0
+   },
+   "LSQR on Jacobian-vector products": {
+    "edit_residual": 4.440892098500626e-16,
+    "protected_drift": 4.440892098500626e-16,
+    "held_out_change": 0.01592989276096901,
+    "change_norm": 0.022489739911899096,
+    "seconds": 0.7918289489998642,
+    "iterations": 1,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 45
+   },
+   "LSQR right-preconditioned by (K K\u1d40 / n + \u03bc I)^(-1/2) \u2297 I": {
+    "edit_residual": 1.7763568394002505e-15,
+    "protected_drift": 4.440892098500626e-16,
+    "held_out_change": 0.015929892760826347,
+    "change_norm": 0.022489739911898985,
+    "seconds": 0.582678936000093,
+    "iterations": 1,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 33
+   }
+  },
+  {
+   "part": "small-models",
+   "architecture": "self-composed network",
+   "slot": "WT",
+   "knowledge": "T is read at the input and again at ReLU(x T)",
+   "hand choice": "the key rows of the first read alone",
+   "class": "STAGED_KEY_ORTHOGONAL",
+   "compiled": "1. FACTORED_PROJECTED_GAUSS_NEWTON at WT",
+   "structural seconds": 0.002888864999931684,
+   "feasibility and solve seconds": 0.006481944999904954,
+   "verification seconds": 0.013450053000042317,
+   "verification": {
+    "edit_residual": 2.220446049250313e-16,
+    "protected_drift": 1.3877787807814457e-17,
+    "domain_drift": null,
+    "change_norm": 0.021604972970848468,
+    "holds": true
+   },
+   "derived key rows": 2,
+   "hand key rows": 1,
+   "hand keys span the derived keys": false,
+   "dual with derived keys": {
+    "edit_residual": 2.220446049250313e-16,
+    "protected_drift": 1.3877787807814457e-17,
+    "held_out_change": 0.052081889299857576,
+    "change_norm": 0.02160497297084847,
+    "seconds": 0.010940166999944267,
+    "iterations": 3,
+    "largest_matrix_bytes": 576,
+    "inner_iterations": 0
+   },
+   "dual with hand keys": {
+    "edit_residual": 2.220446049250313e-16,
+    "protected_drift": 0.0018282494849806707,
+    "held_out_change": 0.04732188141371685,
+    "change_norm": 0.01976293396077291,
+    "seconds": 0.010543913999981669,
+    "iterations": 3,
+    "largest_matrix_bytes": 576,
+    "inner_iterations": 0
+   },
+   "projected gradient with derived keys": {
+    "edit_residual": 7.521694632695031e-07,
+    "protected_drift": 4.163336342344337e-17,
+    "held_out_change": 0.0942698924185068,
+    "change_norm": 0.041031103456708115,
+    "seconds": 0.2550396470001033,
+    "iterations": 203,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 0
+   },
+   "projected gradient with hand keys": {
+    "edit_residual": 8.113098519668682e-07,
+    "protected_drift": 0.004898922774024414,
+    "held_out_change": 0.07191423548276399,
+    "change_norm": 0.039742160746055445,
+    "seconds": 0.24793515100009245,
+    "iterations": 205,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 0
+   },
+   "pseudoinverse of the explicit Jacobian of every row in the slot": {
+    "edit_residual": 1.6653345369377348e-16,
+    "protected_drift": 6.418476861114186e-17,
+    "held_out_change": 0.0568427432498928,
+    "change_norm": 0.020491915238672633,
+    "seconds": 0.017134187999999995,
+    "iterations": 3,
+    "largest_matrix_bytes": 3456,
+    "inner_iterations": 0
+   },
+   "LSQR on Jacobian-vector products": {
+    "edit_residual": 2.220446049250313e-16,
+    "protected_drift": 5.551115123125783e-17,
+    "held_out_change": 0.0568427432498928,
+    "change_norm": 0.02049191523867277,
+    "seconds": 0.27150708600015605,
+    "iterations": 3,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 53
+   },
+   "LSQR right-preconditioned by (K K\u1d40 / n + \u03bc I)^(-1/2) \u2297 I": {
+    "edit_residual": 2.220446049250313e-16,
+    "protected_drift": 6.331740687315346e-17,
+    "held_out_change": 0.08566209675805325,
+    "change_norm": 0.0525968273977369,
+    "seconds": 0.21557650899990222,
+    "iterations": 4,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 40
+   }
+  },
+  {
+   "part": "small-models",
+   "architecture": "contracted parameter network",
+   "slot": "P",
+   "knowledge": "P is contracted against the model input by an Einops",
+   "hand choice": "the rows of the model input in place of the key",
+   "class": "STAGED_KEY_ORTHOGONAL",
+   "compiled": "1. FACTORED_PROJECTED_GAUSS_NEWTON at P",
+   "structural seconds": 0.0028309740000622696,
+   "feasibility and solve seconds": 0.010412786999950185,
+   "verification seconds": 0.01594655500002773,
+   "verification": {
+    "edit_residual": 7.970624160691386e-12,
+    "protected_drift": 8.881784197001252e-16,
+    "domain_drift": null,
+    "change_norm": 0.0053236206679650325,
+    "holds": true
+   },
+   "derived key rows": 3,
+   "hand key rows": 3,
+   "hand keys span the derived keys": true,
+   "dual with derived keys": {
+    "edit_residual": 2.220446049250313e-16,
+    "protected_drift": 1.3322676295501878e-15,
+    "held_out_change": 0.0045086978653658405,
+    "change_norm": 0.005323620678861636,
+    "seconds": 0.008664287000101467,
+    "iterations": 2,
+    "largest_matrix_bytes": 768,
+    "inner_iterations": 0
+   },
+   "dual with hand keys": {
+    "edit_residual": 2.220446049250313e-16,
+    "protected_drift": 1.3322676295501878e-15,
+    "held_out_change": 0.0045086978653658405,
+    "change_norm": 0.005323620678861636,
+    "seconds": 0.008443169000202033,
+    "iterations": 2,
+    "largest_matrix_bytes": 768,
+    "inner_iterations": 0
+   },
+   "projected gradient with derived keys": {
+    "edit_residual": 9.283007995630754e-07,
+    "protected_drift": 4.440892098500626e-16,
+    "held_out_change": 0.005305450732168593,
+    "change_norm": 0.005823666149653547,
+    "seconds": 0.24844306599993615,
+    "iterations": 191,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 0
+   },
+   "projected gradient with hand keys": {
+    "edit_residual": 9.283007995630754e-07,
+    "protected_drift": 4.440892098500626e-16,
+    "held_out_change": 0.005305450732168593,
+    "change_norm": 0.005823666149653547,
+    "seconds": 0.24996414299994285,
+    "iterations": 191,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 0
+   },
+   "pseudoinverse of the explicit Jacobian of every row in the slot": {
+    "edit_residual": 1.1102230246251565e-16,
+    "protected_drift": 4.440892098500626e-16,
+    "held_out_change": 0.003166146590943386,
+    "change_norm": 0.004370170048871707,
+    "seconds": 0.02303814200013221,
+    "iterations": 1,
+    "largest_matrix_bytes": 24576,
+    "inner_iterations": 0
+   },
+   "LSQR on Jacobian-vector products": {
+    "edit_residual": 1.1102230246251565e-16,
+    "protected_drift": 4.440892098500626e-16,
+    "held_out_change": 0.003166146590943386,
+    "change_norm": 0.00437017004887171,
+    "seconds": 0.354234070000075,
+    "iterations": 1,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 31
+   },
+   "LSQR right-preconditioned by (K K\u1d40 / n + \u03bc I)^(-1/2) \u2297 I": {
+    "edit_residual": 2.220446049250313e-16,
+    "protected_drift": 6.661338147750939e-16,
+    "held_out_change": 0.004508678132918553,
+    "change_norm": 0.005323594921115588,
+    "seconds": 0.2498008810000556,
+    "iterations": 1,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 22
+   }
+  },
+  {
+   "part": "small-models",
+   "architecture": "transformer block",
+   "slot": "Wcproj^{mlp}",
+   "knowledge": "c_proj is read at every token at the GELU output",
+   "hand choice": "the key row at the last position of each read",
+   "class": "STAGED_KEY_ORTHOGONAL",
+   "compiled": "1. FACTORED_PROJECTED_GAUSS_NEWTON at Wcproj^{mlp}",
+   "structural seconds": 2.173311571999875,
+   "feasibility and solve seconds": 0.04675525000016023,
+   "verification seconds": 0.9297580540001036,
+   "verification": {
+    "edit_residual": 2.599051251994666e-10,
+    "protected_drift": 1.1102230246251565e-16,
+    "domain_drift": null,
+    "change_norm": 0.031029545525464636,
+    "holds": true
+   },
+   "derived key rows": 4,
+   "hand key rows": 1,
+   "hand keys span the derived keys": false,
+   "dual with derived keys": {
+    "edit_residual": 2.612016436476239e-10,
+    "protected_drift": 1.6653345369377348e-16,
+    "held_out_change": 0.0026749903942793196,
+    "change_norm": 0.031030671808542038,
+    "seconds": 1.0394687230000272,
+    "iterations": 15,
+    "largest_matrix_bytes": 5376,
+    "inner_iterations": 0
+   },
+   "dual with hand keys": {
+    "edit_residual": 7.793176104442523e-10,
+    "protected_drift": 0.00047889673574230684,
+    "held_out_change": 0.0019733358889781893,
+    "change_norm": 0.014800199527176957,
+    "seconds": 0.9887816549999116,
+    "iterations": 15,
+    "largest_matrix_bytes": 5376,
+    "inner_iterations": 0
+   },
+   "projected gradient with derived keys": {
+    "edit_residual": 2.036879950484405e-06,
+    "protected_drift": 1.1102230246251565e-16,
+    "held_out_change": 0.0024629346152567066,
+    "change_norm": 0.04391019523002235,
+    "seconds": 11.759724128000016,
+    "iterations": 1499,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 0
+   },
+   "projected gradient with hand keys": {
+    "edit_residual": 4.291239337539388e-06,
+    "protected_drift": 0.00031630938664373165,
+    "held_out_change": 0.0023854454328189334,
+    "change_norm": 0.02286754664989282,
+    "seconds": 12.869808760000069,
+    "iterations": 1499,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 0
+   },
+   "pseudoinverse of the explicit Jacobian of every row in the slot": {
+    "edit_residual": 2.7211566333562587e-13,
+    "protected_drift": 2.220446049250313e-16,
+    "held_out_change": 0.003206709504891103,
+    "change_norm": 0.0327508910578769,
+    "seconds": 0.3115232070001639,
+    "iterations": 5,
+    "largest_matrix_bytes": 32256,
+    "inner_iterations": 0
+   },
+   "LSQR on Jacobian-vector products": {
+    "edit_residual": 1.0487175017281913e-10,
+    "protected_drift": 5.439806938234426e-11,
+    "held_out_change": 0.003315005864712006,
+    "change_norm": 0.03706796304158793,
+    "seconds": 127.33212080299995,
+    "iterations": 15,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 2757
+   },
+   "LSQR right-preconditioned by (K K\u1d40 / n + \u03bc I)^(-1/2) \u2297 I": {
+    "edit_residual": 2.7211566333562587e-13,
+    "protected_drift": 2.220446049250313e-16,
+    "held_out_change": 0.003206727601727799,
+    "change_norm": 0.032750889523336435,
+    "seconds": 92.94194662600012,
+    "iterations": 5,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 2007
+   }
+  },
+  {
+   "part": "small-models",
+   "architecture": "gated convolution into linear attention",
+   "slot": "Wconv",
+   "knowledge": "Wconv reads a causal window at every token, and the first windows read zero before the sequence",
+   "hand choice": "every key row except the first and the last of each read",
+   "class": "STAGED_KEY_ORTHOGONAL",
+   "compiled": "1. FACTORED_PROJECTED_GAUSS_NEWTON at Wconv",
+   "structural seconds": 0.15002791500000967,
+   "feasibility and solve seconds": 0.0862216499999704,
+   "verification seconds": 0.5894827729998724,
+   "verification": {
+    "edit_residual": 5.160594174213884e-11,
+    "protected_drift": 3.3306690738754696e-16,
+    "domain_drift": null,
+    "change_norm": 0.020534327017075617,
+    "holds": true
+   },
+   "derived key rows": 3,
+   "hand key rows": 1,
+   "hand keys span the derived keys": false,
+   "dual with derived keys": {
+    "edit_residual": 2.974398505273257e-11,
+    "protected_drift": 1.6653345369377348e-16,
+    "held_out_change": 0.24197410945297015,
+    "change_norm": 0.020534333530108383,
+    "seconds": 0.6037692739998874,
+    "iterations": 15,
+    "largest_matrix_bytes": 1152,
+    "inner_iterations": 0
+   },
+   "dual with hand keys": {
+    "edit_residual": 4.552813681613088e-11,
+    "protected_drift": 0.002256695889412297,
+    "held_out_change": 0.24176649117005056,
+    "change_norm": 0.019892890428838406,
+    "seconds": 0.6178365869998288,
+    "iterations": 15,
+    "largest_matrix_bytes": 1152,
+    "inner_iterations": 0
+   },
+   "projected gradient with derived keys": {
+    "edit_residual": 4.560936874947741e-05,
+    "protected_drift": 1.1102230246251565e-16,
+    "held_out_change": 0.2549312917617712,
+    "change_norm": 0.0275670922826088,
+    "seconds": 15.818000454999947,
+    "iterations": 1499,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 0
+   },
+   "projected gradient with hand keys": {
+    "edit_residual": 5.1291687762689e-05,
+    "protected_drift": 0.0045406550206758545,
+    "held_out_change": 0.38512218385917585,
+    "change_norm": 0.028186083509461484,
+    "seconds": 15.983133930999884,
+    "iterations": 1499,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 0
+   },
+   "pseudoinverse of the explicit Jacobian of every row in the slot": {
+    "edit_residual": 3.730349362740526e-14,
+    "protected_drift": 2.220446049250313e-16,
+    "held_out_change": 0.2419769565395562,
+    "change_norm": 0.020534342391514013,
+    "seconds": 0.2573485279999659,
+    "iterations": 3,
+    "largest_matrix_bytes": 9216,
+    "inner_iterations": 0
+   },
+   "LSQR on Jacobian-vector products": {
+    "edit_residual": 3.6415315207705135e-14,
+    "protected_drift": 1.1102230246251565e-16,
+    "held_out_change": 0.24197695654321727,
+    "change_norm": 0.02053434239151721,
+    "seconds": 25.9325188979999,
+    "iterations": 3,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 317
+   },
+   "LSQR right-preconditioned by (K K\u1d40 / n + \u03bc I)^(-1/2) \u2297 I": {
+    "edit_residual": 3.6415315207705135e-14,
+    "protected_drift": 2.220446049250313e-16,
+    "held_out_change": 0.241976956509653,
+    "change_norm": 0.020534342391524296,
+    "seconds": 22.973365550999915,
+    "iterations": 3,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 277
+   }
+  },
+  {
+   "part": "small-models",
+   "architecture": "gated convolution into linear attention",
+   "slot": "WV",
+   "knowledge": "WV reads the gated convolution output, not the model input",
+   "hand choice": "the rows of the model input in place of the key",
+   "class": "LINEAR_LEAST_NORM",
+   "compiled": "1. LEAST_NORM_OUTPUT_ROWS at WV",
+   "structural seconds": 0.17978697499961527,
+   "feasibility and solve seconds": 0.08922259799987842,
+   "verification seconds": 0.10194436100005078,
+   "verification": {
+    "edit_residual": 9.325873406851315e-15,
+    "protected_drift": 8.881784197001252e-16,
+    "domain_drift": null,
+    "change_norm": 0.04999999999940896,
+    "holds": true
+   },
+   "derived key rows": 3,
+   "hand key rows": 3,
+   "hand keys span the derived keys": false,
+   "dual with derived keys": {
+    "edit_residual": 1.942890293094024e-16,
+    "protected_drift": 1.6653345369377348e-16,
+    "held_out_change": 0.13357742587416155,
+    "change_norm": 0.04999999999998721,
+    "seconds": 0.12564314500014007,
+    "iterations": 2,
+    "largest_matrix_bytes": 1152,
+    "inner_iterations": 0
+   },
+   "dual with hand keys": {
+    "edit_residual": 0.001430655828356553,
+    "protected_drift": 0.012629768351455628,
+    "held_out_change": 0.9526761330158457,
+    "change_norm": 0.08529583258196417,
+    "seconds": 0.4264557869998953,
+    "iterations": 1,
+    "largest_matrix_bytes": 1152,
+    "inner_iterations": 0
+   },
+   "projected gradient with derived keys": {
+    "edit_residual": 9.372473450675045e-07,
+    "protected_drift": 5.551115123125783e-17,
+    "held_out_change": 0.13357370240882105,
+    "change_norm": 0.04998509390609001,
+    "seconds": 1.5443634729999758,
+    "iterations": 139,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 0
+   },
+   "projected gradient with hand keys": {
+    "edit_residual": 0.0014306503829284445,
+    "protected_drift": 0.012629778181685092,
+    "held_out_change": 0.952676965276563,
+    "change_norm": 0.08529590747462146,
+    "seconds": 13.66196729000012,
+    "iterations": 1499,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 0
+   },
+   "pseudoinverse of the explicit Jacobian of every row in the slot": {
+    "edit_residual": 4.440892098500626e-16,
+    "protected_drift": 1.1102230246251565e-16,
+    "held_out_change": 0.1335774258741953,
+    "change_norm": 0.049999999999997116,
+    "seconds": 0.10762581500011947,
+    "iterations": 1,
+    "largest_matrix_bytes": 3072,
+    "inner_iterations": 0
+   },
+   "LSQR on Jacobian-vector products": {
+    "edit_residual": 3.1363800445660672e-15,
+    "protected_drift": 6.661338147750939e-16,
+    "held_out_change": 0.13357742587456478,
+    "change_norm": 0.0500000000000662,
+    "seconds": 3.1903754119998666,
+    "iterations": 1,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 42
+   },
+   "LSQR right-preconditioned by (K K\u1d40 / n + \u03bc I)^(-1/2) \u2297 I": {
+    "edit_residual": 4.440892098500626e-16,
+    "protected_drift": 1.6653345369377348e-16,
+    "held_out_change": 0.1335774258741953,
+    "change_norm": 0.049999999999997075,
+    "seconds": 2.354048147999947,
+    "iterations": 1,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 31
+   }
+  },
+  {
+   "part": "small-models",
+   "architecture": "residual network",
+   "slot": "{W5, b5}",
+   "knowledge": "the bias is read at one in every row, so it is a key column of one",
+   "hand choice": "the bias left out of the protected keys, as if only the weight were read",
+   "closed form, the bias read at one in every protected row, as the pullback rule of a bias derives": {
+    "edit_residual": 1.7763568394002505e-15,
+    "protected_drift": 8.881784197001252e-16,
+    "held_out_change": 0.05262279812588888,
+    "change_norm": 0.017519209858280236,
+    "seconds": 0.07246270999985427,
+    "iterations": 0,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 0
+   },
+   "closed form, the bias left out of the protected keys, as if only the weight were read": {
+    "edit_residual": 4.440892098500626e-16,
+    "protected_drift": 0.0025701423307973315,
+    "held_out_change": 0.04790887569043134,
+    "change_norm": 0.017291253869807267,
+    "seconds": 0.07108419800010779,
+    "iterations": 0,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 0
+   }
+  },
+  {
+   "part": "small-models",
+   "ablation": "no symmetry pass",
+   "architecture": "feed-forward network",
+   "slot": "W2",
+   "generator_count": 1,
+   "function_kept_by_orbit": 6.661338147750939e-16,
+   "plain_spread": 0.23878773004580128,
+   "balanced_spread": 8.881784197001252e-16
+  },
+  {
+   "part": "small-models",
+   "ablation": "no symmetry pass",
+   "architecture": "feed-forward network",
+   "slot": "W1",
+   "generator_count": 1,
+   "function_kept_by_orbit": 6.661338147750939e-16,
+   "plain_spread": 0.0036573073277902934,
+   "balanced_spread": 7.771561172376096e-16
+  },
+  {
+   "part": "small-models",
+   "ablation": "no symmetry pass",
+   "architecture": "residual network",
+   "slot": "W2",
+   "generator_count": 2,
+   "function_kept_by_orbit": 8.881784197001252e-16,
+   "plain_spread": 0.04691422410368418,
+   "balanced_spread": 2.6645352591003757e-15
+  },
+  {
+   "part": "small-models",
+   "ablation": "no symmetry pass",
+   "architecture": "contracted parameter network",
+   "slot": "Wout",
+   "generator_count": 1,
+   "function_kept_by_orbit": 6.661338147750939e-16,
+   "plain_spread": 0.02975893483093084,
+   "balanced_spread": 8.881784197001252e-16
+  },
+  {
+   "part": "small-models",
+   "ablation": "no symmetry pass",
+   "architecture": "self-composed network",
+   "slot": "WT",
+   "generator_count": 0,
+   "function_kept_by_orbit": 0.0,
+   "plain_spread": 0.0,
+   "balanced_spread": 0.0
+  },
+  {
+   "part": "small-models",
+   "ablation": "no symmetry pass",
+   "architecture": "softmax attention",
+   "slot": "W^{V}",
+   "generator_count": 0,
+   "function_kept_by_orbit": 0.0,
+   "plain_spread": 0.0,
+   "balanced_spread": 0.0
+  },
+  {
+   "part": "small-models",
+   "ablation": "no symmetry pass",
+   "architecture": "transformer block",
+   "slot": "Wcproj^{mlp}",
+   "generator_count": 0,
+   "function_kept_by_orbit": 0.0,
+   "plain_spread": 0.0,
+   "balanced_spread": 0.0
+  },
+  {
+   "part": "small-models",
+   "ablation": "no symmetry pass",
+   "architecture": "recurrent network",
+   "slot": "Wout",
+   "symmetry derivation failed": "LoopBlockInModel: a block repeated FreeNumeric(uid=UID(_type=<class 'data_structure.Numeric.FreeNumeric'>, _id=983446564, _name=DynamicName(body='x', subscript=None, settings=Dyn"
+  },
+  {
+   "part": "small-models",
+   "ablation": "no symmetry pass",
+   "architecture": "convolutional network",
+   "slot": "W2",
+   "symmetry derivation failed": "ValueError: operand 0 of View(name=DynamicName(body='win', subscript=None, settings=None, code_form=None, exponent=None), operator=None) is read through a strided reindexin"
+  },
+  {
+   "part": "small-models",
+   "ablation": "no specification derivation",
+   "architecture": "feed-forward network",
+   "slot": "W2",
+   "margin": {
+    "change norm": 0.30116783264313374,
+    "held-out largest change": 0.5443609044179236,
+    "protected drift": 4.440892098500626e-16,
+    "requirement residual": 0.0,
+    "solve seconds": 0.004280845000266709
+   },
+   "whole target": {
+    "change norm": 0.42591563347442996,
+    "held-out largest change": 1.088721808835847,
+    "protected drift": 2.220446049250313e-16,
+    "requirement residual": 4.440892098500626e-16,
+    "solve seconds": 0.005451256000014837
+   }
+  },
+  {
+   "part": "small-models",
+   "ablation": "no specification derivation",
+   "architecture": "residual network",
+   "slot": "W5",
+   "margin": {
+    "change norm": 0.9512179662087921,
+    "held-out largest change": 2.9063744122285984,
+    "protected drift": 1.7763568394002505e-15,
+    "requirement residual": 8.881784197001252e-16,
+    "solve seconds": 0.009575795000273502
+   },
+   "whole target": {
+    "change norm": 1.3452253485854269,
+    "held-out largest change": 5.812748824457197,
+    "protected drift": 2.3314683517128287e-15,
+    "requirement residual": 3.552713678800501e-15,
+    "solve seconds": 0.014300127000296925
+   }
+  },
+  {
+   "part": "small-models",
+   "ablation": "no specification derivation",
+   "architecture": "linear attention",
+   "slot": "WO",
+   "margin": {
+    "change norm": 0.4378994842820083,
+    "held-out largest change": 2.9377862912492683,
+    "protected drift": 7.7021722333370235e-16,
+    "requirement residual": 1.7763568394002505e-15,
+    "solve seconds": 0.024381216000165296
+   },
+   "whole target": {
+    "refused": "EDIT_KEYS_IN_PROTECTED_SPAN",
+    "proves infeasibility": true
+   }
+  },
+  {
+   "part": "small-models",
+   "ablation": "no specification derivation",
+   "architecture": "transformer block",
+   "slot": "Wlmhead",
+   "margin": {
+    "change norm": 19.15036695570503,
+    "held-out largest change": 2.9922555046522965,
+    "protected drift": 2.8074764735208646e-14,
+    "requirement residual": 2.7755575615628914e-15,
+    "solve seconds": 0.026350621999881696
+   },
+   "whole target": {
+    "refused": "EDIT_KEYS_IN_PROTECTED_SPAN",
+    "proves infeasibility": true
+   }
+  },
+  {
+   "part": "small-models",
+   "ablation": "no specification derivation",
+   "architecture": "feed-forward network",
+   "slot": "W1",
+   "margin": {
+    "refused": "NO_SOLVER_FOR_PROBLEM_CLASS",
+    "proves infeasibility": false
+   },
+   "whole target": {
+    "change norm": 1.1989600873613357,
+    "held-out largest change": 0.902871880143465,
+    "protected drift": 6.661338147750939e-16,
+    "requirement residual": 0.19067897521395838,
+    "solve seconds": 0.01016179500038561
+   }
+  },
+  {
+   "part": "small-models",
+   "ablation": "no feasibility pass",
+   "architecture": "feed-forward network",
+   "slot": "W2",
+   "compiler": "refused EDIT_KEYS_IN_PROTECTED_SPAN, proves infeasibility True",
+   "compile seconds": 0.05786393800008227,
+   "blind closed form": {
+    "edit_residual": 1151302982678.0825,
+    "protected_drift": 8551452258218.378,
+    "held_out_change": 6733167994849.103,
+    "change_norm": 6610388667809.651,
+    "seconds": 0.0349766960002853,
+    "iterations": 0,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 0
+   },
+   "blind least squares on stacked rows": {
+    "edit_residual": 0.0029338659982500737,
+    "protected_drift": 0.003346784658111557,
+    "held_out_change": 0.00865988748626667,
+    "change_norm": 0.026006025989393795,
+    "seconds": 0.8779248820001158,
+    "iterations": 1,
+    "largest_matrix_bytes": 2686976,
+    "inner_iterations": 0
+   },
+   "blind dual with derived keys": "raised _LinAlgError: torch.linalg.solve: The solver failed because the input matrix is singular."
+  },
+  {
+   "part": "small-models",
+   "ablation": "no feasibility pass",
+   "architecture": "recurrent network",
+   "slot": "Wout",
+   "compiler": "refused EDIT_KEYS_IN_PROTECTED_SPAN, proves infeasibility True",
+   "compile seconds": 0.04247294100014187,
+   "blind closed form": {
+    "edit_residual": 165312847011880.72,
+    "protected_drift": 359768069085352.2,
+    "held_out_change": 380354889814996.44,
+    "change_norm": 104127832858390.48,
+    "seconds": 0.0242643350002254,
+    "iterations": 0,
+    "largest_matrix_bytes": 0,
+    "inner_iterations": 0
+   },
+   "blind least squares on stacked rows": {
+    "edit_residual": 0.048522716033568614,
+    "protected_drift": 0.033428872039434676,
+    "held_out_change": 0.06757541247285026,
+    "change_norm": 0.03769200938013902,
+    "seconds": 0.05383739600029003,
+    "iterations": 1,
+    "largest_matrix_bytes": 6912,
+    "inner_iterations": 0
+   },
+   "blind dual with derived keys": "raised _LinAlgError: torch.linalg.solve: The solver failed because the input matrix is singular."
+  },
+  {
+   "part": "small-models",
+   "ablation": "no feasibility pass",
+   "architecture": "recurrent network",
+   "slot": "Wrec",
+   "compiler": "refused EDIT_KEYS_IN_PROTECTED_SPAN, proves infeasibility False",
+   "compile seconds": 0.028509057999144716,
+   "blind least squares on stacked rows": {
+    "edit_residual": 0.00041873008684101265,
+    "protected_drift": 0.002088503520627505,
+    "held_out_change": 0.34203007163565513,
+    "change_norm": 0.19581261184334042,
+    "seconds": 0.15476866500011965,
+    "iterations": 1,
+    "largest_matrix_bytes": 13824,
+    "inner_iterations": 0
+   },
+   "blind dual with derived keys": "raised _LinAlgError: torch.linalg.solve: The solver failed because the input matrix is singular."
+  },
+  {
+   "part": "compiled-margin",
+   "sentences": 150,
+   "margin": 2.0,
+   "method": "compiled at lm_head, margin over every other token",
+   "refused": "OUTPUT_ROWS_INFEASIBLE",
+   "implication": "EQUIVALENT",
+   "proves infeasibility": true,
+   "reason": "the a quadratic program with a strictly convex objective and affine constraints over ['Wlmhead']: a working set of 2130 of 251280 rows is violated by 7.69e+00 at its least-norm solution",
+   "seconds": 38.95005774800029,
+   "structural seconds": 0.0008193080002456554
+  },
+  {
+   "part": "compiled-margin",
+   "sentences": 150,
+   "margin": 2.0,
+   "method": "compiled at lm_head, whole raised target logits",
+   "refused": "EDIT_KEYS_IN_PROTECTED_SPAN",
+   "implication": "EQUIVALENT",
+   "proves infeasibility": true,
+   "reason": "5 edit keys of size 768, protected keys of rank 768, edit and protected keys together of rank 768, projected edit keys of rank 0 with relative smallest singular value 0.0e+00, so 5 edit keys lie in the span of the protected keys and the projected Gram matrix is singular; a change of Wlmhead that keeps every protected output reaches 0.00e+00 of the required change",
+   "seconds": 2.0515486929998588,
+   "structural seconds": 0.0006941859992366517
+  },
+  {
+   "part": "row-solvers",
+   "sentences": 150,
+   "margin": 2.0,
+   "solver": "dual step with the derived factor, one Gauss\u2013Newton step",
+   "seconds": 8.934827758999745,
+   "iterations": 1,
+   "watched residual before": 12.949858438447174,
+   "watched residual after": 3.4797226002277926,
+   "protected largest logit change": 4.57763671875e-05,
+   "change norm": 9.498546454258737,
+   "rows": 72671777,
+   "unknowns": 2359296,
+   "explicit Jacobian bytes in float32": 685816931155968,
+   "peak resident gigabytes": 4.731449127197266
+  },
+  {
+   "part": "row-solvers",
+   "sentences": 150,
+   "margin": 2.0,
+   "solver": "LSQR on every protected logit, 100 iterations at most",
+   "seconds": 318.2432737019999,
+   "iterations": 100,
+   "watched residual before": 12.949858438447174,
+   "watched residual after": 12.721196316767633,
+   "protected largest logit change": 0.00295257568359375,
+   "change norm": 0.03005310076043815,
+   "rows": 72671777,
+   "unknowns": 2359296,
+   "explicit Jacobian bytes in float32": 685816931155968,
+   "peak resident gigabytes": 5.560615539550781
+  },
+  {
+   "part": "row-solvers",
+   "sentences": 150,
+   "margin": 2.0,
+   "solver": "LSQR preconditioned by (K K\u1d40 / n + \u03bc I)^(-1/2) \u2297 I, 100 iterations at most",
+   "seconds": 326.143764939,
+   "iterations": 100,
+   "watched residual before": 12.949858438447174,
+   "watched residual after": 8.25958504489851,
+   "protected largest logit change": 0.00662994384765625,
+   "change norm": 5.668966949102654,
+   "rows": 72671777,
+   "unknowns": 2359296,
+   "explicit Jacobian bytes in float32": 685816931155968,
+   "peak resident gigabytes": 5.569789886474609
+  },
+  {
+   "part": "penalty",
+   "method": "c_proj 6, KL penalty",
+   "pruned": "\u03bb above 100000, since no learning rate met the specification at \u03bb 100000"
+  }
+ ]
+}

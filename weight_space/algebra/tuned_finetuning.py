@@ -380,3 +380,154 @@ def suffix_logits(
     if unembedding_change is not None:
         unembedding = unembedding + unembedding_change
     return normalised @ unembedding.T
+
+
+class ProtectedConstraint(Enum):
+    '''The equality constraints of the augmented Lagrangian, one per entry. The
+    weighted change of the log-probabilities is `√(p / n) (log q − log p)` at every
+    protected position and token, with `p` the unedited and `q` the edited
+    distribution and `n` the number of positions, so that its squared norm is
+    twice the mean divergence to second order. The divergence at each position,
+    divided by `n`, is the other choice.'''
+
+    WEIGHTED_LOG_PROBABILITY_CHANGE = 'weighted change of every protected log-probability'
+    POSITION_DIVERGENCE = 'divergence at every protected position'
+
+
+def protected_constraint_values(
+    reference: torch.Tensor,
+    edited: torch.Tensor,
+    constraint: ProtectedConstraint,
+    position_count: int,
+) -> torch.Tensor:
+    match constraint:
+        case ProtectedConstraint.WEIGHTED_LOG_PROBABILITY_CHANGE:
+            reference_log = reference.log_softmax(-1)
+            return (reference_log.exp() / position_count).sqrt() * (
+                edited.log_softmax(-1) - reference_log
+            )
+        case ProtectedConstraint.POSITION_DIVERGENCE:
+            return (
+                pretrained_edits.next_token_divergence(reference, edited) / position_count
+            )
+
+
+@dataclass(frozen=True)
+class AugmentedLagrangianSettings:
+    '''The multipliers are updated by `μ ← μ + ρ h` after every `inner_steps` Adam
+    steps, and `ρ` grows by `penalty_growth` when the norm of `h` has not fallen
+    below `required_decrease` times its norm at the previous update.'''
+
+    learning_rate: float
+    inner_steps: int
+    step_limit: int
+    initial_penalty: float
+    penalty_growth: float
+    required_decrease: float
+    constraint: ProtectedConstraint
+    protected_tolerance: float
+
+
+@dataclass(frozen=True)
+class AugmentedLagrangianRun:
+    training: TrainingRun
+    final_penalty: float
+    multiplier_updates: int
+    constraint_norms: tuple[float, ...]
+
+
+def trained_by_augmented_lagrangian(
+    trainable: Sequence[torch.Tensor],
+    edit_last_logits: Callable[[], torch.Tensor],
+    targets: torch.Tensor,
+    specification: EditSpecification,
+    protected: ProtectedPass,
+    after_step: Callable[[], None],
+    settings: AugmentedLagrangianSettings,
+) -> AugmentedLagrangianRun:
+    '''Adam on the hinge edit loss plus `Σ μ h + ρ/2 ‖h‖²` over the protected
+    constraints `h = 0`, stopping when the specification holds and the protected
+    mean divergence is below `protected_tolerance`. A run reaching its step limit
+    ends with the parameters of the step that met the specification with the
+    smallest protected divergence, where there is one.'''
+    start = time.perf_counter()
+    optimiser = torch.optim.Adam(trainable, lr=settings.learning_rate)
+    multipliers: list[torch.Tensor | None] = [None] * len(protected.references)
+    penalty = settings.initial_penalty
+    previous_norm = math.inf
+    norms: list[float] = []
+    updates = 0
+    smallest: list[float] = []
+    first_met: int | None = None
+    retained: RetainedIterate | None = None
+    divergence = math.nan
+    reached_tolerance = False
+    for step in range(settings.step_limit + 1):
+        optimiser.zero_grad()
+        last_logits = edit_last_logits()
+        margins = target_margins(last_logits.detach(), targets)
+        smallest.append(float(margins.min()))
+        is_met = specification.is_met(margins)
+        first_met = step if is_met and first_met is None else first_met
+        is_last = step == settings.step_limit
+        is_update = (step + 1) % settings.inner_steps == 0
+        if not is_last:
+            edit_loss(last_logits, targets, specification, EditLoss.MARGIN_HINGE).backward()
+        divergence = 0.0
+        squared_norm = 0.0
+        for index, reference in enumerate(protected.references):
+            edited = protected.batch_logits(index)
+            values = protected_constraint_values(
+                reference, edited, settings.constraint, protected.position_count
+            )
+            if multipliers[index] is None:
+                multipliers[index] = torch.zeros_like(values.detach())
+            if not is_last:
+                (
+                    (multipliers[index] * values).sum() + 0.5 * penalty * values.pow(2).sum()
+                ).backward()
+            with torch.no_grad():
+                divergence += float(
+                    pretrained_edits.next_token_divergence(reference, edited.detach()).sum()
+                )
+                squared_norm += float(values.detach().pow(2).sum())
+                if is_update:
+                    multipliers[index].add_(penalty * values.detach())
+        divergence /= protected.position_count
+        if is_met and divergence <= settings.protected_tolerance:
+            reached_tolerance = True
+            retained = None
+            break
+        if is_met:
+            retained = better_retained(retained, step, margins, divergence, trainable)
+        if is_update:
+            norm = math.sqrt(squared_norm)
+            norms.append(norm)
+            updates += 1
+            if norm > settings.required_decrease * previous_norm:
+                penalty *= settings.penalty_growth
+            previous_norm = norm
+        if is_last:
+            break
+        optimiser.step()
+        after_step()
+    if retained is not None:
+        with torch.no_grad():
+            for tensor, value in zip(trainable, retained.values):
+                tensor.copy_(value)
+        margins, divergence = retained.margins, retained.divergence
+    return AugmentedLagrangianRun(
+        training=TrainingRun(
+            steps=step,
+            steps_to_specification=first_met,
+            specification_met=specification.is_met(margins),
+            final_margins=tuple(float(margin) for margin in margins),
+            final_protected_divergence=divergence,
+            smallest_margins=tuple(smallest),
+            retained_step=None if retained is None or reached_tolerance else retained.step,
+            seconds=time.perf_counter() - start,
+        ),
+        final_penalty=penalty,
+        multiplier_updates=updates,
+        constraint_norms=tuple(norms),
+    )
