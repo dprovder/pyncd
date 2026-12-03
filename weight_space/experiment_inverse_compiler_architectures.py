@@ -1,6 +1,7 @@
 # Claude Opus 5.5, effort 10.
 '''Timing the general dual step against the solvers of experiment 7, and running the
-architecture-independent passes of the inverse compiler on GPT-2 small.
+passes of the inverse compiler on GPT-2 small, through
+`compiler_passes.compile_inverse_problem`.
 
     python weight_space/experiment_inverse_compiler_architectures.py bottleneck
     python weight_space/experiment_inverse_compiler_architectures.py gpt2 <Hugging Face cache folder> <sentences>
@@ -54,7 +55,7 @@ import weight_space.inverse_compiler.algebra.slot_reading as slot_reading  # noq
 import weight_space.inverse_compiler.algebra.solver_selection as solver_selection  # noqa: E402
 import weight_space.inverse_compiler.data_structure.inverse_problem as inverse_problem  # noqa: E402
 import weight_space.inverse_compiler.data_structure.solution_program as solution_program  # noqa: E402
-import weight_space.inverse_compiler.processing.architecture_independent_passes as passes  # noqa: E402
+import weight_space.inverse_compiler.processing.compiler_passes as compiler_passes  # noqa: E402
 
 ATTENTION_SIZES = ((48, 4, 12), (128, 4, 32), (256, 8, 32), (512, 8, 64))
 ATTENTION_SEQUENCE_LENGTH = 6
@@ -251,7 +252,7 @@ def gpt2_problem(cache_folder: str, sentences: int, decision_slots: frozenset[st
     return problem, evaluated
 
 
-def result_cells(state: passes.GeneralState) -> tuple[str, ...]:
+def result_cells(state: compiler_passes.CompilationState) -> tuple[str, ...]:
     result = state.result
     if isinstance(result, solution_program.Refusal):
         return (f'refused {result.ground.name}, implication {result.implication}', '', '', '')
@@ -268,10 +269,10 @@ def run_gpt2(cache_folder: str, sentences: int) -> None:
                            *(frozenset({slot}) for slot in GPT2_DECISION_SLOTS)):
         problem, _ = gpt2_problem(cache_folder, sentences, decision_slots)
         start = time.perf_counter()
-        state = passes.run_general_passes(problem)
+        state = compiler_passes.compile_inverse_problem(problem)
         seconds = time.perf_counter() - start
         choices = '; '.join(f'{slot} {choice.chosen.solver.name if choice.chosen else None}, '
-                            f'condition {choice.key_gram_condition:.1e}'
+                            f'condition {choice.key_gram_condition_on_used_span:.1e}'
                             for slot, choice in state.solver_choices)
         classification = (state.classification.problem_class.name
                           if state.classification else 'not reached')
