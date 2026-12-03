@@ -8,8 +8,9 @@ from `weight_space.algebra.solver_tasks` and `weight_space.algebra.square_tasks`
 softmax attention from `notebooks/classic/attention_is_all_you_need.py`, the
 recurrence of linear attention from `linear_attention/`, and the transformer block
 from `weight_space.algebra.pretrained_gpt2_expression`. The residual network, the
-recurrent network with weights inside its loop, the tied network and the gated
-convolution feeding linear attention are composed here from the same operators.
+recurrent network with weights inside its loop, the tied network, the network
+whose weight is a parameter array read by an `Einops`, and the gated convolution
+feeding linear attention are composed here from the same operators.
 No rule was written or changed for `gated_convolution_into_linear_attention`. The
 rule for `AdditionOp` was added after it, for the shifts of the GPT-2 layer
 normalisations, and no slot of the composition is read by an `AdditionOp`.
@@ -190,6 +191,28 @@ def self_composed_network() -> ArchitectureExpression:
     model = rows >> (ops.Linear.template('m', 'm', name='T') @ ops.ReLU.template(name='ReLU')
                      @ ops.Linear.template('m', 'm', name='T'))
     return ArchitectureExpression('self-composed network', model, {'q': 1, 'm': 6})
+
+
+def learned_array(shape: tuple[cat.Axis, ...], name: str) -> cat.Broadcasted:
+    '''A `Linear` with no operands, which `show_grabbed_parameters` grabs as the
+    array `R[shape]` it stands for.'''
+    return cat.Broadcasted(
+        operator=ops.Linear(name=fd.DynamicName.from_str(name)),
+        input_weaves=(), output_weaves=(cat.Weave(R, shape),), reindexings=(),
+        backup_degree=cat.ProdObject(()))
+
+
+def contracted_parameter_network() -> ArchitectureExpression:
+    '''`ReLU(x P) W_out`, with `P` a parameter array contracted against `x` by an
+    `Einops`, so that the slot `P` is read by a contraction and not by a `Linear`.'''
+    rows, width, hidden = (cat.RawAxis.named(name) for name in 'qmf')
+    contraction = einops_simplification.einsum(((rows, width), (width, hidden)),
+                                               (rows, hidden), R)
+    model = ((hold((rows, width)) * learned_array((width, hidden), 'P')) @ contraction
+             @ (rows >> (ops.ReLU.template(name='ReLU')
+                         @ ops.Linear.template('f', 'm', name='out'))))
+    return ArchitectureExpression('contracted parameter network', model,
+                                  {'q': 1, 'm': 8, 'f': 12})
 
 
 def small_transformer_block() -> ArchitectureExpression:

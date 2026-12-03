@@ -23,6 +23,14 @@ to the keys of every reader then keeps the result of every reader, so the
 restriction is sufficient for keeping every protected output, as it is for one
 reader.
 
+A key may depend on the slot, as the state of an Elman loop depends on its
+recurrent weight, or as the second of two reads in sequence depends on the first.
+The restriction is then sufficient by induction over the order of the reads, with
+every key read from the unedited model, as
+`weight_space/inverse_compiler/registries/preservation_pullback.py` states. The
+induction needs each key computed before its read, so a read whose other operand is
+the slot itself, or a parameter array of it, is refused.
+
 The note is `obsidian/06-practice/research/Compositional Inverse Compiler.md`.
 '''
 from collections.abc import Iterator
@@ -209,6 +217,10 @@ class SlotReading:
     def is_in_loop(self) -> bool:
         return any(reader.enclosing_loops for reader in self.readers)
 
+    def key_reaches_slot(self) -> bool:
+        return any(reader.orthogonality is not None and reader.orthogonality.key_reaches_slot
+                   for reader in self.readers)
+
     def key_wires(self) -> tuple[hg.HypergraphObject, ...]:
         return tuple(reader.leaf.dom[position] for reader in self.readers
                      if reader.orthogonality is not None
@@ -231,6 +243,7 @@ def slot_reading(graph: hg.Hypergraph, slot_name: str) -> SlotReading:
     grabbed = frozenset(placed.leaf.cod[0] for placed in leaves
                         if is_outer_grab(placed.leaf)
                         and affine_slots.slot_name(placed.leaf.wraps.tape) == slot_name)
+    slot_wires = set(grabbed)
     pending = list(readers_of_wires(leaves, grabbed))
     readers: list[SlotReader] = []
     while pending:
@@ -242,12 +255,29 @@ def slot_reading(graph: hg.Hypergraph, slot_name: str) -> SlotReading:
             readers.append(SlotReader(placed.leaf, position, placed.enclosing_loops,
                                       orthogonality, None))
         except preservation_pullback.ParameterArrayReader:
+            slot_wires.update(placed.leaf.cod)
             pending.extend(readers_of_wires(leaves, frozenset(placed.leaf.cod)))
         except preservation_pullback.NoPullbackRule as error:
             readers.append(SlotReader(placed.leaf, position, placed.enclosing_loops,
                                       None, str(error)))
+    readers = [reader_refused_at_own_operand(reader, frozenset(slot_wires))
+               for reader in readers]
     return SlotReading(slot_name=slot_name, readers=tuple(readers),
                        refusal=reading_refusal(readers))
+
+
+def reader_refused_at_own_operand(reader: SlotReader,
+                                  slot_wires: frozenset[hg.HypergraphObject]) -> SlotReader:
+    '''`reader` refused when an operand other than the slot's own is the slot itself.
+    The result of such a read is quadratic in the change, and its key is not
+    computed before the read, so the induction over the reads does not apply.'''
+    shared = [position for position, wire in enumerate(reader.leaf.dom)
+              if position != reader.slot_position and wire in slot_wires]
+    if reader.orthogonality is None or not shared:
+        return reader
+    return SlotReader(reader.leaf, reader.slot_position, reader.enclosing_loops, None,
+                      f'the slot is also read at operands {shared} of the same operation, '
+                      f'so the result is not linear in the change of the slot')
 
 
 def reading_refusal(readers: list[SlotReader]) -> str | None:

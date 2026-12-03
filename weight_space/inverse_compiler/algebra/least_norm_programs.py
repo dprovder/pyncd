@@ -46,12 +46,19 @@ class SlotMap:
     '''`forward` maps changes of the slot, `[slot entries, k]`, to changes of the
     stacked outputs, `[outputs, k]`. `adjoint` maps `[outputs, k]` to the allowed
     changes of the slot, `[slot entries, k]`. `dual_product`, when given, maps
-    `A` to `J Π Jᵀ A` without forming the change of the slot.'''
+    `A` to `J Π Jᵀ A` without forming the change of the slot. The slot entries are
+    in the order of `slot_shape`, and `as_slot`, when given, arranges them as the
+    slot itself.'''
     slot_name: str
     slot_shape: tuple[int, ...]
     forward: Callable[[torch.Tensor], torch.Tensor]
     adjoint: Callable[[torch.Tensor], torch.Tensor]
     dual_product: Callable[[torch.Tensor], torch.Tensor] | None = None
+    as_slot: Callable[[torch.Tensor], torch.Tensor] | None = None
+
+    def arranged_as_slot(self, entries: torch.Tensor) -> torch.Tensor:
+        arranged = entries.reshape(self.slot_shape)
+        return arranged if self.as_slot is None else self.as_slot(arranged)
 
     def dual_normal_product(self, adjoint: torch.Tensor) -> torch.Tensor:
         if self.dual_product is not None:
@@ -61,10 +68,12 @@ class SlotMap:
 
 def dense_slot_map(slot_name: str, jacobian: torch.Tensor,
                    protected_basis: torch.Tensor | None,
-                   slot_shape: tuple[int, ...], key_size: int) -> SlotMap:
-    '''A slot map from the dense Jacobian `[outputs, slot entries]`. With
-    `protected_basis`, an orthonormal basis `[key size, b]` of the protected keys,
-    the allowed changes are the changes orthogonal to it on the key side.'''
+                   slot_shape: tuple[int, ...], key_size: int,
+                   as_slot: Callable[[torch.Tensor], torch.Tensor] | None = None) -> SlotMap:
+    '''A slot map from the dense Jacobian `[outputs, slot entries]`, with the slot
+    entries arranged key positions first. With `protected_basis`, an orthonormal
+    basis `[key size, b]` of the protected keys, the allowed changes are the changes
+    orthogonal to it on the key side.'''
     def projected(changes: torch.Tensor) -> torch.Tensor:
         if protected_basis is None:
             return changes
@@ -75,7 +84,7 @@ def dense_slot_map(slot_name: str, jacobian: torch.Tensor,
                                       by_key)).reshape(changes.shape)
     return SlotMap(slot_name=slot_name, slot_shape=slot_shape,
                    forward=lambda changes: jacobian @ changes,
-                   adjoint=lambda adjoint: projected(jacobian.T @ adjoint))
+                   adjoint=lambda adjoint: projected(jacobian.T @ adjoint), as_slot=as_slot)
 
 
 def key_kronecker_slot_map(slot_name: str, keys: torch.Tensor,
@@ -109,8 +118,8 @@ def dual_normal_product(maps: Sequence[SlotMap], adjoint: torch.Tensor) -> torch
 
 
 def slot_changes(maps: Sequence[SlotMap], adjoint: torch.Tensor) -> dict[str, torch.Tensor]:
-    return {slot_map.slot_name: slot_map.adjoint(adjoint.unsqueeze(1))[:, 0]
-            .reshape(slot_map.slot_shape) for slot_map in maps}
+    return {slot_map.slot_name: slot_map.arranged_as_slot(
+        slot_map.adjoint(adjoint.unsqueeze(1))[:, 0]) for slot_map in maps}
 
 
 def adjoint_of_rows(rows: Rows, multipliers: torch.Tensor, output_size: int) -> torch.Tensor:

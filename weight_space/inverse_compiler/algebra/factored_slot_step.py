@@ -3,45 +3,45 @@
 classification isolates, with no knowledge of the architecture.
 
 `weight_space.algebra.factored_upstream_edit` wrote the step for the feed-forward
-`c_proj` of GPT-2 through hooks on the `transformers` model. The step needs four
-facts, and each one is available from the expression or from linear algebra.
-
-- The slot is the weight of one `Linear` whose key the slot does not reach. The
-  pullback rule of `weight_space/inverse_compiler/registries/preservation_pullback.py`
-  states it, so a change orthogonal to every protected key keeps every protected
-  output to every order.
-- The derivative of the result of that `Linear` in its weight is the key tensored
-  with the identity, the `Linear` rule of `para/registries/derivative.py`.
-- The derivative of the watched outputs in the result of that `Linear` is the
-  reverse derivative of the rest of the model, compiled by
-  `weight_space.algebra.structured_jacobian.compile_slot_factors` and differentiated
-  by torch.
-- The change of least norm that solves the linearised equations among the changes
-  `ΔW = Ũᵀ G` is `G = Jᵀ (J (Ũ Ũᵀ ⊗ I) Jᵀ + μ I)⁻¹ r`, the dual form of the step,
-  where `Ũ` holds the edit keys with their component in the protected span removed.
-
-The functions from `general_slot_problem` onwards take the same step on the
-evaluated pyncd expression of `expression_evaluation`, for a slot read by any
+`c_proj` of GPT-2 through hooks on the `transformers` model. Here the step is taken
+on the evaluated pyncd expression of `expression_evaluation`, for a slot read by any
 operation that has a rule in `preservation_pullback` and `slot_derivative_structure`:
 a weight or bias of a `Linear`, an operand of an `Einops`, a summand of an
 `AdditionOp`, read once, at several tied readers, or once per iteration of a loop.
-The slot is arranged as a matrix whose rows are its positions contracted against
-the key, and the key rows are read from the operands of every reader at every
-iteration. `J` is obtained by adding offsets to the results of the readers in the
-evaluator, so no cut of the expression is compiled. The dual system is solved
-directly or by conjugate gradients on matrix-free products with `J`, as
-`solver_selection` chooses.
+The step needs four facts, and each one is available from the expression or from
+linear algebra.
+
+- The slot is isolated by `slot_reading`, so a change orthogonal to every protected
+  key keeps every protected output to every order.
+- The derivative of the result of each read in the slot, with its other operands
+  held fixed, is the key tensored with the identity, `K ⊗ I`, read off the operands
+  by position. The slot is arranged as a matrix whose rows are its positions
+  contracted against the key.
+- The derivative `J` of the watched outputs in the result of every read is obtained
+  by adding offsets to those results in the evaluator, so no cut of the expression
+  is compiled. An offset on one read propagates through every later key and read,
+  so `Σ J_i (K_i ⊗ I)` is the whole derivative in the slot even when a later key
+  depends on the slot.
+- The change of least norm that solves the linearised equations among the changes
+  orthogonal to the protected keys is `ΔW = Ũᵀ G` with
+  `G = Jᵀ (J (Ũ Ũᵀ ⊗ I) Jᵀ + μ I)⁻¹ r`, the dual form of the step, where `Ũ` holds
+  the edit keys with their component in the protected span removed.
+
+When a key depends on the slot the edit keys change with the slot, so each
+iteration reads them again at the present iterate. The protected keys are kept from
+the unedited model, which the induction of `preservation_pullback` allows: every
+change orthogonal to them leaves them unchanged. The dual system is solved directly
+or by conjugate gradients on matrix-free products with `J`, as `solver_selection`
+chooses.
 
 The note is `obsidian/06-practice/research/Compositional Inverse Compiler.md`.
 '''
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import torch
 
-import weight_space.algebra.constrained_edit as constrained_edit
 import weight_space.algebra.solver_execution as solver_execution
-import weight_space.algebra.solver_plan as solver_plan
 import weight_space.algebra.structured_jacobian as structured_jacobian
 import weight_space.inverse_compiler.algebra.expression_evaluation as expression_evaluation
 import weight_space.inverse_compiler.algebra.slot_reading as slot_reading
@@ -59,36 +59,6 @@ class WatchedRequirement:
     inputs: tuple[inverse_problem.ModelInputs, ...]
     watched_entries: tuple[torch.Tensor, ...]
     targets: tuple[torch.Tensor, ...]
-
-
-@dataclass(frozen=True, eq=False)
-class FactoredSlotProblem:
-    slot_name: str
-    requirement: WatchedRequirement
-    edit_keys: torch.Tensor
-    projected_edit_keys: torch.Tensor
-    rows_per_input: tuple[int, ...]
-    protected_key_rank: int
-
-    def key_gram(self) -> torch.Tensor:
-        return self.projected_edit_keys @ self.projected_edit_keys.T
-
-    def row_slices(self) -> tuple[slice, ...]:
-        starts = [0]
-        for count in self.rows_per_input:
-            starts.append(starts[-1] + count)
-        return tuple(slice(start, end) for start, end in zip(starts, starts[1:]))
-
-    def free_dimension(self, output_width: int) -> int:
-        return (self.edit_keys.shape[1] - self.protected_key_rank) * output_width
-
-
-@dataclass(frozen=True)
-class GaussNewtonSettings:
-    iteration_limit: int = solver_execution.ITERATION_LIMIT
-    residual_tolerance: float = solver_execution.RESIDUAL_TOLERANCE
-    damping: float = solver_execution.GAUSS_NEWTON_DAMPING
-    halving_limit: int = solver_execution.HALVING_LIMIT
 
 
 @dataclass(frozen=True, eq=False)
@@ -119,72 +89,6 @@ def orthonormal_protected_basis(protected_keys: torch.Tensor, key_size: int) -> 
     return structured_jacobian.orthonormal_row_space(protected_keys)
 
 
-def factored_slot_problem(model: solver_plan.ParametrisedModel, slot_name: str,
-                          requirement: WatchedRequirement, protected_keys: torch.Tensor,
-                          weights: inverse_problem.SlotWeights) -> FactoredSlotProblem:
-    per_input = [solver_plan.slot_keys(model, slot_name, (model_inputs,), weights)
-                 for model_inputs in requirement.inputs]
-    edit_keys = torch.cat(per_input)
-    basis = orthonormal_protected_basis(protected_keys, edit_keys.shape[1])
-    return FactoredSlotProblem(
-        slot_name=slot_name, requirement=requirement, edit_keys=edit_keys,
-        projected_edit_keys=edit_keys - edit_keys @ basis @ basis.T,
-        rows_per_input=tuple(keys.shape[0] for keys in per_input),
-        protected_key_rank=basis.shape[1])
-
-
-def output_change_rows(problem: FactoredSlotProblem,
-                       coefficients: torch.Tensor) -> tuple[torch.Tensor, ...]:
-    '''`U ΔW = Ũ Ũᵀ G`, cut into the rows of each input.'''
-    changes = problem.key_gram() @ coefficients
-    return tuple(changes[rows] for rows in problem.row_slices())
-
-
-def watched_outputs(model: solver_plan.ParametrisedModel, problem: FactoredSlotProblem,
-                    weights: inverse_problem.SlotWeights, input_index: int,
-                    change_rows: torch.Tensor) -> torch.Tensor:
-    factors = model.factors[problem.slot_name]
-    model_inputs = problem.requirement.inputs[input_index]
-    values = tuple(weights.values())
-    activation = factors.activation_of(*model_inputs, *values)
-    slot_output = factors.consumer_of(weights[problem.slot_name], activation)
-    changed = slot_output + constrained_edit.slot_output_from_rows(
-        change_rows, slot_output.shape, factors.site)
-    output = (changed if factors.downstream_of is None
-              else factors.downstream_of(*model_inputs, changed, *values))
-    return output.reshape(-1)[problem.requirement.watched_entries[input_index]]
-
-
-def watched_residual(model: solver_plan.ParametrisedModel, problem: FactoredSlotProblem,
-                     weights: inverse_problem.SlotWeights,
-                     coefficients: torch.Tensor) -> torch.Tensor:
-    with torch.no_grad():
-        return torch.cat([
-            target.reshape(-1) - watched_outputs(model, problem, weights, index, change)
-            for index, (target, change) in enumerate(
-                zip(problem.requirement.targets, output_change_rows(problem, coefficients)))])
-
-
-def watched_jacobian(model: solver_plan.ParametrisedModel, problem: FactoredSlotProblem,
-                     weights: inverse_problem.SlotWeights,
-                     coefficients: torch.Tensor) -> torch.Tensor:
-    '''The Jacobian of the watched outputs with respect to the result of the slot's
-    `Linear` at every edit row, `[watched entries, rows, width]`. It is zero between
-    the outputs of one input and the rows of another.'''
-    changes = output_change_rows(problem, coefficients)
-    width = coefficients.shape[1]
-    entry_count = sum(len(entries) for entries in problem.requirement.watched_entries)
-    jacobian = torch.zeros(entry_count, problem.edit_keys.shape[0], width,
-                           dtype=coefficients.dtype)
-    row = 0
-    for index, (change, rows) in enumerate(zip(changes, problem.row_slices())):
-        block = torch.autograd.functional.jacobian(
-            lambda varied: watched_outputs(model, problem, weights, index, varied), change)
-        jacobian[row:row + block.shape[0], rows] = block
-        row += block.shape[0]
-    return jacobian
-
-
 def dual_normal_matrix(jacobian: torch.Tensor, key_gram: torch.Tensor) -> torch.Tensor:
     '''`A = J (Ũ Ũᵀ ⊗ I) Jᵀ`.'''
     return torch.einsum('rpw,pq,sqw->rs', jacobian, key_gram, jacobian)
@@ -197,68 +101,6 @@ def gauss_newton_coefficients(jacobian: torch.Tensor, key_gram: torch.Tensor,
     dual = torch.linalg.solve(
         normal + scale * torch.eye(normal.shape[0], dtype=normal.dtype), residual)
     return torch.einsum('rpw,r->pw', jacobian, dual)
-
-
-def linearised_candidate(model: solver_plan.ParametrisedModel,
-                         problem: FactoredSlotProblem,
-                         weights: inverse_problem.SlotWeights) -> LinearisedCandidate:
-    '''The residual left by the first undamped linearised step relative to the
-    residual before it, and the `‖ΔW‖` of that step, `sqrt(yᵀ A y)`.'''
-    width = weights[problem.slot_name].numel() // problem.edit_keys.shape[1]
-    coefficients = torch.zeros(problem.edit_keys.shape[0], width,
-                               dtype=problem.edit_keys.dtype)
-    residual = watched_residual(model, problem, weights, coefficients)
-    normal = dual_normal_matrix(watched_jacobian(model, problem, weights, coefficients),
-                                problem.key_gram())
-    dual = torch.linalg.pinv(normal, rtol=solver_execution.PSEUDO_INVERSE_RELATIVE_TOLERANCE,
-                             hermitian=True) @ residual
-    residual_norm = float(residual.norm())
-    return LinearisedCandidate(
-        slot_name=problem.slot_name, null_dimension=problem.free_dimension(width),
-        relative_linearised_residual=(float((residual - normal @ dual).norm()) / residual_norm
-                                      if residual_norm > 0 else 0.0),
-        predicted_change_norm=max(float(dual @ normal @ dual), 0.0) ** 0.5)
-
-
-def halved_until_decrease(model: solver_plan.ParametrisedModel,
-                          problem: FactoredSlotProblem,
-                          weights: inverse_problem.SlotWeights, coefficients: torch.Tensor,
-                          step: torch.Tensor, current_norm: float,
-                          halving_limit: int) -> tuple[torch.Tensor, float] | None:
-    for halving in range(halving_limit):
-        trial = coefficients + step / 2 ** halving
-        trial_norm = float(watched_residual(model, problem, weights, trial).norm())
-        if trial_norm < current_norm:
-            return trial, trial_norm
-    return None
-
-
-def gauss_newton_slot_edit(model: solver_plan.ParametrisedModel,
-                           problem: FactoredSlotProblem,
-                           weights: inverse_problem.SlotWeights,
-                           settings: GaussNewtonSettings) -> SlotEditOutcome:
-    width = weights[problem.slot_name].numel() // problem.edit_keys.shape[1]
-    key_gram = problem.key_gram()
-    coefficients = torch.zeros(problem.edit_keys.shape[0], width,
-                               dtype=problem.edit_keys.dtype)
-    norms = [float(watched_residual(model, problem, weights, coefficients).norm())]
-    iterations = 0
-    while iterations < settings.iteration_limit and norms[-1] > settings.residual_tolerance:
-        residual = watched_residual(model, problem, weights, coefficients)
-        step = gauss_newton_coefficients(
-            watched_jacobian(model, problem, weights, coefficients), key_gram, residual,
-            settings.damping)
-        improved = halved_until_decrease(model, problem, weights, coefficients, step,
-                                         norms[-1], settings.halving_limit)
-        if improved is None:
-            break
-        coefficients, improved_norm = improved
-        norms.append(improved_norm)
-        iterations += 1
-    return SlotEditOutcome(
-        weight_change=(problem.projected_edit_keys.T @ coefficients).reshape(
-            weights[problem.slot_name].shape),
-        iterations=iterations, residual_norms=tuple(norms))
 
 
 def every_entry(requirement: inverse_problem.ExactOutputEquality) -> WatchedRequirement:
@@ -358,14 +200,22 @@ def stacked_key_rows(model: expression_evaluation.EvaluatedModel,
 @dataclass(frozen=True, eq=False)
 class GeneralSlotProblem:
     '''The data of the projected Gauss–Newton step at a slot isolated by
-    `slot_reading`, for any operator with a derivative structure rule.'''
+    `slot_reading`, for any operator with a derivative structure rule.
+    `protected_basis` is an orthonormal basis `[key size, b]` of the protected keys
+    of the unedited model.'''
     slot_name: str
     reading: slot_reading.SlotReading
     layout: SlotLayout
     requirement: WatchedRequirement
     edit_factors: tuple[FactorsAtInput, ...]
     projected_edit_keys: torch.Tensor
-    protected_key_rank: int
+    protected_basis: torch.Tensor
+
+    def protected_key_rank(self) -> int:
+        return self.protected_basis.shape[1]
+
+    def edit_keys(self) -> torch.Tensor:
+        return torch.cat([factors.key_rows() for factors in self.edit_factors])
 
     def rows_per_input(self) -> tuple[int, ...]:
         return tuple(factors.key_rows().shape[0] for factors in self.edit_factors)
@@ -383,10 +233,30 @@ class GeneralSlotProblem:
         return int(torch.tensor(self.layout.slot_shape).prod()) // self.layout.key_size()
 
     def free_dimension(self) -> int:
-        return (self.layout.key_size() - self.protected_key_rank) * self.free_size()
+        return (self.layout.key_size() - self.protected_key_rank()) * self.free_size()
 
     def slot_change(self, coefficients: torch.Tensor) -> torch.Tensor:
         return self.layout.as_slot(self.projected_edit_keys.T @ coefficients)
+
+    def zero_coefficients(self) -> torch.Tensor:
+        return torch.zeros(self.projected_edit_keys.shape[0], self.free_size(),
+                           dtype=self.projected_edit_keys.dtype)
+
+
+def projected_off_basis(keys: torch.Tensor, basis: torch.Tensor) -> torch.Tensor:
+    '''The keys with their component in the span of the orthonormal `basis`
+    removed, and exactly zero when the basis spans the key space, where a
+    subtraction would leave rounding error for a solver to act through.'''
+    if basis.shape[1] >= keys.shape[1]:
+        return torch.zeros_like(keys)
+    return keys - keys @ basis @ basis.T
+
+
+def edit_factors_at(model: expression_evaluation.EvaluatedModel,
+                    reading: slot_reading.SlotReading, requirement: WatchedRequirement,
+                    weights: inverse_problem.SlotWeights) -> tuple[FactorsAtInput, ...]:
+    return tuple(factors_at(model, reading, model_inputs, weights)
+                 for model_inputs in requirement.inputs)
 
 
 def general_slot_problem(model: expression_evaluation.EvaluatedModel,
@@ -394,15 +264,25 @@ def general_slot_problem(model: expression_evaluation.EvaluatedModel,
                          protected_keys: torch.Tensor,
                          weights: inverse_problem.SlotWeights) -> GeneralSlotProblem:
     layout = slot_layout(reading, tuple(weights[reading.slot_name].shape))
-    edit_factors = tuple(factors_at(model, reading, model_inputs, weights)
-                         for model_inputs in requirement.inputs)
-    edit_keys = torch.cat([factors.key_rows() for factors in edit_factors])
+    edit_factors = edit_factors_at(model, reading, requirement, weights)
     basis = orthonormal_protected_basis(protected_keys, layout.key_size())
     return GeneralSlotProblem(
         slot_name=reading.slot_name, reading=reading, layout=layout,
         requirement=requirement, edit_factors=edit_factors,
-        projected_edit_keys=edit_keys - edit_keys @ basis @ basis.T,
-        protected_key_rank=basis.shape[1])
+        projected_edit_keys=projected_off_basis(
+            torch.cat([factors.key_rows() for factors in edit_factors]), basis),
+        protected_basis=basis)
+
+
+def problem_read_again(model: expression_evaluation.EvaluatedModel,
+                       problem: GeneralSlotProblem,
+                       weights: inverse_problem.SlotWeights) -> GeneralSlotProblem:
+    '''`problem` with its edit keys read at `weights` and its protected basis kept,
+    which the induction over the reads of the slot allows for every change
+    orthogonal to that basis.'''
+    edit_factors = edit_factors_at(model, problem.reading, problem.requirement, weights)
+    return replace(problem, edit_factors=edit_factors, projected_edit_keys=projected_off_basis(
+        torch.cat([factors.key_rows() for factors in edit_factors]), problem.protected_basis))
 
 
 def changed_weights(problem: GeneralSlotProblem, weights: inverse_problem.SlotWeights,
@@ -411,17 +291,22 @@ def changed_weights(problem: GeneralSlotProblem, weights: inverse_problem.SlotWe
                       + problem.slot_change(coefficients)}
 
 
+def watched_residual_at(model: expression_evaluation.EvaluatedModel,
+                        requirement: WatchedRequirement,
+                        weights: inverse_problem.SlotWeights) -> torch.Tensor:
+    with torch.no_grad():
+        return torch.cat([
+            target.reshape(-1) - model.run(model_inputs, weights).reshape(-1)[entries]
+            for model_inputs, entries, target in zip(
+                requirement.inputs, requirement.watched_entries, requirement.targets)])
+
+
 def general_watched_residual(model: expression_evaluation.EvaluatedModel,
                              problem: GeneralSlotProblem,
                              weights: inverse_problem.SlotWeights,
                              coefficients: torch.Tensor) -> torch.Tensor:
-    changed = changed_weights(problem, weights, coefficients)
-    with torch.no_grad():
-        return torch.cat([
-            target.reshape(-1) - model.run(model_inputs, changed).reshape(-1)[entries]
-            for model_inputs, entries, target in zip(
-                problem.requirement.inputs, problem.requirement.watched_entries,
-                problem.requirement.targets)])
+    return watched_residual_at(model, problem.requirement,
+                               changed_weights(problem, weights, coefficients))
 
 
 def result_jacobian_at_input(model: expression_evaluation.EvaluatedModel,
@@ -475,6 +360,20 @@ class DualStepSettings:
     halving_limit: int = solver_execution.HALVING_LIMIT
 
 
+def dual_step_coefficients(model: expression_evaluation.EvaluatedModel,
+                           problem: GeneralSlotProblem, weights: inverse_problem.SlotWeights,
+                           residual: torch.Tensor, settings: DualStepSettings,
+                           solver: solver_selection.SlotSolver) -> torch.Tensor:
+    '''`G` of one step at `weights`, the point at which `problem` was read.'''
+    if solver is solver_selection.SlotSolver.DUAL_CONJUGATE_GRADIENT:
+        return conjugate_gradient_coefficients(
+            model, problem, weights, residual, settings.damping,
+            solver_selection.CONJUGATE_GRADIENT_ITERATIONS_PER_WATCHED * residual.numel())
+    return gauss_newton_coefficients(
+        general_watched_jacobian(model, problem, weights, problem.zero_coefficients()),
+        problem.key_gram(), residual, settings.damping)
+
+
 def general_gauss_newton_edit(model: expression_evaluation.EvaluatedModel,
                               problem: GeneralSlotProblem,
                               weights: inverse_problem.SlotWeights,
@@ -483,45 +382,40 @@ def general_gauss_newton_edit(model: expression_evaluation.EvaluatedModel,
                                   solver_selection.SlotSolver.DUAL_DIRECT)) -> SlotEditOutcome:
     '''Gauss–Newton in the dual form, each step `ΔW = Ũᵀ G` with
     `G = Jᵀ (J (Ũ Ũᵀ ⊗ I) Jᵀ + μ I)⁻¹ r`, halved until the watched residual falls.
-    `solver` chooses between factorising the dual normal matrix and conjugate
-    gradients on it.'''
-    key_gram = problem.key_gram()
-    coefficients = torch.zeros(problem.projected_edit_keys.shape[0], problem.free_size(),
-                               dtype=problem.projected_edit_keys.dtype)
-    norms = [float(general_watched_residual(model, problem, weights, coefficients).norm())]
+    `Ũ` and `J` are read at the present iterate, so a slot whose keys at the edit
+    inputs depend on it is linearised where it stands. `solver` chooses between
+    factorising the dual normal matrix and conjugate gradients on it.'''
+    change = torch.zeros_like(weights[problem.slot_name])
+    norms = [float(watched_residual_at(model, problem.requirement, weights).norm())]
     iterations = 0
     while iterations < settings.iteration_limit and norms[-1] > settings.residual_tolerance:
-        residual = general_watched_residual(model, problem, weights, coefficients)
-        if solver is solver_selection.SlotSolver.DUAL_CONJUGATE_GRADIENT:
-            step = conjugate_gradient_coefficients(
-                model, problem, changed_weights(problem, weights, coefficients), residual,
-                settings.damping,
-                solver_selection.CONJUGATE_GRADIENT_ITERATIONS_PER_WATCHED * residual.numel())
-        else:
-            step = gauss_newton_coefficients(
-                general_watched_jacobian(model, problem, weights, coefficients), key_gram,
-                residual, settings.damping)
+        stepped = weights | {problem.slot_name: weights[problem.slot_name] + change}
+        present = problem_read_again(model, problem, stepped)
+        residual = watched_residual_at(model, problem.requirement, stepped)
+        step = present.slot_change(dual_step_coefficients(model, present, stepped, residual,
+                                                          settings, solver))
         improved = None
         for halving in range(settings.halving_limit):
-            trial = coefficients + step / 2 ** halving
-            trial_norm = float(general_watched_residual(model, problem, weights, trial).norm())
+            trial = change + step / 2 ** halving
+            trial_norm = float(watched_residual_at(
+                model, problem.requirement,
+                weights | {problem.slot_name: weights[problem.slot_name] + trial}).norm())
             if trial_norm < norms[-1]:
                 improved = trial, trial_norm
                 break
         if improved is None:
             break
-        coefficients, improved_norm = improved
+        change, improved_norm = improved
         norms.append(improved_norm)
         iterations += 1
-    return SlotEditOutcome(weight_change=problem.slot_change(coefficients),
-                           iterations=iterations, residual_norms=tuple(norms))
+    return SlotEditOutcome(weight_change=change, iterations=iterations,
+                           residual_norms=tuple(norms))
 
 
 def general_linearised_candidate(model: expression_evaluation.EvaluatedModel,
                                  problem: GeneralSlotProblem,
                                  weights: inverse_problem.SlotWeights) -> LinearisedCandidate:
-    coefficients = torch.zeros(problem.projected_edit_keys.shape[0], problem.free_size(),
-                               dtype=problem.projected_edit_keys.dtype)
+    coefficients = problem.zero_coefficients()
     residual = general_watched_residual(model, problem, weights, coefficients)
     normal = dual_normal_matrix(
         general_watched_jacobian(model, problem, weights, coefficients), problem.key_gram())

@@ -3,13 +3,16 @@
 outputs jointly affine in the decision slots.
 
 `EvaluationLayout` collects the evaluation points of every requirement that is
-written as rows, reads the outputs of the unedited model there, and stacks them.
+written as rows, reads the outputs of the unedited model there through the
+evaluator of `expression_evaluation`, and stacks them.
 The rule of each requirement in
 `weight_space/inverse_compiler/registries/requirement_forms.py` gives its rows,
 and the rows of all requirements together are their conjunction.
 `decision_slot_maps` builds a `least_norm_programs.SlotMap` for every decision
 slot, with the key-tensored-identity form where the slot's `Linear` writes the
-output and the dense Jacobian otherwise. `solve_specification` derives the solver
+output and the dense Jacobian otherwise. The keys are read by `slot_reading` and
+`factored_slot_step`, so any slot with a pullback rule has a map, arranged as the
+matrix of its key positions by its passed positions. `solve_specification` derives the solver
 class from the forms and runs the matching program of
 `weight_space.inverse_compiler.algebra.least_norm_programs`.
 
@@ -23,14 +26,16 @@ always written as key orthogonality.
 The note is `obsidian/06-practice/research/Compositional Inverse Compiler.md`.
 '''
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 
 import torch
 
-import weight_space.algebra.solver_plan as solver_plan
 import weight_space.algebra.structured_jacobian as structured_jacobian
+import weight_space.inverse_compiler.algebra.expression_evaluation as expression_evaluation
+import weight_space.inverse_compiler.algebra.factored_slot_step as factored_slot_step
 import weight_space.inverse_compiler.algebra.least_norm_programs as least_norm_programs
+import weight_space.inverse_compiler.algebra.slot_reading as slot_reading
 import weight_space.inverse_compiler.data_structure.inverse_problem as inverse_problem
 import weight_space.inverse_compiler.data_structure.output_constraint_rows as output_constraint_rows
 import weight_space.inverse_compiler.registries.requirement_forms as requirement_forms
@@ -84,7 +89,8 @@ class EvaluationLayout:
         return original, changed
 
 
-def layout_of(compiled: solver_plan.ParametrisedModel, weights: inverse_problem.SlotWeights,
+def layout_of(model: expression_evaluation.EvaluatedModel,
+              weights: inverse_problem.SlotWeights,
               entries: Sequence[object]) -> EvaluationLayout:
     points: list[inverse_problem.ModelInputs] = []
     spans = []
@@ -93,7 +99,7 @@ def layout_of(compiled: solver_plan.ParametrisedModel, weights: inverse_problem.
         spans.append((len(points), len(points) + len(entry_points)))
         points.extend(entry_points)
     with torch.no_grad():
-        original = tuple(compiled.output_at(model_inputs, weights).double()
+        original = tuple(model.run(model_inputs, weights).double()
                          for model_inputs in points)
     starts = [0]
     for output in original:
@@ -143,59 +149,56 @@ def orthonormal_basis(keys: torch.Tensor | None) -> torch.Tensor | None:
 
 
 def projected_off(keys: torch.Tensor, basis: torch.Tensor | None) -> torch.Tensor:
-    '''The keys with their component in the span of `basis` removed, and exactly
-    zero when the basis spans the key space, where a subtraction would leave
-    rounding error for a solver to act through.'''
     if basis is None:
         return keys
-    if basis.shape[1] >= keys.shape[1]:
-        return torch.zeros_like(keys)
-    return keys - keys @ basis @ basis.T
+    return factored_slot_step.projected_off_basis(keys, basis)
 
 
-def dense_jacobian(compiled: solver_plan.ParametrisedModel, slot_name: str,
+def dense_jacobian(model: expression_evaluation.EvaluatedModel,
+                   layout: factored_slot_step.SlotLayout, slot_name: str,
                    points: Sequence[inverse_problem.ModelInputs],
                    weights: inverse_problem.SlotWeights) -> torch.Tensor:
+    '''`[outputs, slot entries]`, with the slot entries arranged as the matrix of
+    `layout`, key positions first.'''
     jacobian = torch.autograd.functional.jacobian(
-        lambda varied: compiled.outputs_at(points, weights | {slot_name: varied}),
-        weights[slot_name])
+        lambda varied: model.outputs_at(points, weights | {slot_name: layout.as_slot(varied)}),
+        layout.as_matrix(weights[slot_name]))
     return jacobian.reshape(jacobian.shape[0], -1).double()
-
-
-def key_size_of(compiled: solver_plan.ParametrisedModel, slot_name: str,
-                weights: inverse_problem.SlotWeights) -> int:
-    input_rank = compiled.factors[slot_name].site.input_rank
-    return int(torch.tensor(weights[slot_name].shape[:input_rank]).prod())
 
 
 @dataclass(frozen=True)
 class SlotMapForm:
-    '''How the map of one slot is built: `writes_output` selects the
+    '''How the map of one slot is built: `writes_output_through_linear` selects the
     key-tensored-identity form, and `protected_keys` the keys the slot's change
     is orthogonal to, or `None`.'''
     slot_name: str
-    writes_output: bool
+    reading: slot_reading.SlotReading
+    writes_output_through_linear: bool
     protected_keys: torch.Tensor | None
 
 
-def decision_slot_maps(compiled: solver_plan.ParametrisedModel,
+def decision_slot_maps(model: expression_evaluation.EvaluatedModel,
                        weights: inverse_problem.SlotWeights, layout: EvaluationLayout,
                        forms: Sequence[SlotMapForm]) -> tuple[least_norm_programs.SlotMap, ...]:
     maps = []
     for form in forms:
         basis = orthonormal_basis(form.protected_keys)
-        shape = tuple(weights[form.slot_name].shape)
-        if form.writes_output:
-            keys = solver_plan.slot_keys(compiled, form.slot_name, layout.points, weights)
-            projected = projected_off(keys, basis)
-            maps.append(least_norm_programs.key_kronecker_slot_map(
-                form.slot_name, keys.double(), projected.double(),
-                layout.output_size() // keys.shape[0], shape))
+        slot_layout = factored_slot_step.slot_layout(form.reading,
+                                                     tuple(weights[form.slot_name].shape))
+        matrix_shape = (slot_layout.key_size(),
+                        weights[form.slot_name].numel() // slot_layout.key_size())
+        if form.writes_output_through_linear:
+            keys = factored_slot_step.stacked_key_rows(
+                model, form.reading, layout.points, weights, slot_layout.key_size()).double()
+            maps.append(replace(least_norm_programs.key_kronecker_slot_map(
+                form.slot_name, keys, projected_off(keys, basis),
+                layout.output_size() // keys.shape[0], matrix_shape),
+                as_slot=slot_layout.as_slot))
             continue
         maps.append(least_norm_programs.dense_slot_map(
-            form.slot_name, dense_jacobian(compiled, form.slot_name, layout.points, weights),
-            basis, shape,
-            0 if basis is None else key_size_of(compiled, form.slot_name, weights)))
+            form.slot_name,
+            dense_jacobian(model, slot_layout, form.slot_name, layout.points, weights),
+            basis, matrix_shape, slot_layout.key_size(), slot_layout.as_slot))
     return tuple(maps)
 
 
@@ -246,12 +249,12 @@ def solve_specification(layout: EvaluationLayout,
         implication=output_constraint_rows.conjunction_implication(implications))
 
 
-def entry_violations(compiled: solver_plan.ParametrisedModel, layout: EvaluationLayout,
+def entry_violations(model: expression_evaluation.EvaluatedModel, layout: EvaluationLayout,
                      edited: inverse_problem.SlotWeights) -> tuple[float, ...]:
     '''The violation of every entry of `layout` by the model at `edited`, read by
     running the model.'''
     with torch.no_grad():
-        changed = torch.cat([compiled.output_at(model_inputs, edited).double().reshape(-1)
+        changed = torch.cat([model.run(model_inputs, edited).double().reshape(-1)
                              for model_inputs in layout.points])
     original = torch.cat([output.reshape(-1) for output in layout.original])
     return tuple(requirement_forms.rule_of(entry).violation(

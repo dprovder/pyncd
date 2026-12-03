@@ -11,6 +11,22 @@ key that the slot does not reach changes the result by a term linear in the chan
 and in the key alone, so a change orthogonal to the key keeps the result, and every
 value computed from it, to every order.
 
+A key that depends on the slot is accepted too, with the same implication, and the
+rule marks it with `key_reaches_slot`. The result of the read is still linear in
+the slot when the key is held fixed. The constraint then holds only for the whole
+reading of the slot: the change is orthogonal to the key of every read of the slot,
+at every iteration and at every protected input, with every key computed by the
+unedited model. Under that constraint induction over the order of the reads keeps
+every key and every result. The first read's key is computed before any read of the
+slot, so it is unchanged, and the change orthogonal to it leaves the first result
+unchanged. Every value computed before the second read is then unchanged, so the
+second key is unchanged, and so on to the output. The argument needs each key to be
+computed before its read, so `slot_reading` refuses a read whose other operand is
+the slot itself. It gives no first-order equivalence, because a change that moves a
+key and compensates for it later keeps the output and is excluded. It gives no claim
+of reachability, because the derivative of an edit output in the slot then runs
+through the keys as well as through the results.
+
 The rule also states, by operand position, which positions of the slot are
 contracted against the key and which pass to the result unchanged. The change of
 the result is then `K ΔW` with `ΔW` arranged as a matrix whose rows are the
@@ -54,6 +70,7 @@ class KeyOrthogonality:
     slot_key_positions: tuple[int, ...] = ()
     slot_free_positions: tuple[int, ...] = ()
     key_is_unit: bool = False
+    key_reaches_slot: bool = False
 
 
 class NoPullbackRule(Exception):
@@ -120,14 +137,25 @@ def degree_positions_read(reindexing: cat.Morphism) -> frozenset[int]:
                      if stride != nm.Integer(0))
 
 
-def require_constant_keys(degrees: tuple[operand_degree.WireDegree, ...],
-                          key_positions: tuple[int, ...], operator_name: str) -> None:
-    reaching = [position for position in key_positions
-                if degrees[position] != operand_degree.CONSTANT]
-    if reaching:
-        raise NoPullbackRule(
-            f'{operator_name} reads operands {reaching} that depend on the slot, where '
-            f'the rule needs a key that the slot does not reach')
+KEY_REACHES_SLOT_STATEMENT = (
+    'the key depends on the slot, and the result is linear in the slot with the key '
+    'held fixed, so a change orthogonal to the key of every read of the slot, at every '
+    'protected input and with every key computed by the unedited model, keeps each key '
+    'and each result in turn by induction over the order of the reads; the restriction '
+    'is not equivalent to keeping the output even to first order')
+
+
+def operands_reach_slot(degrees: tuple[operand_degree.WireDegree, ...],
+                        positions: tuple[int, ...]) -> bool:
+    return any(degrees[position] != operand_degree.CONSTANT for position in positions)
+
+
+def induction_clause(degrees: tuple[operand_degree.WireDegree, ...],
+                     positions: tuple[int, ...]) -> str:
+    '''The induction argument appended to a statement when an operand at
+    `positions` depends on the slot, and nothing otherwise.'''
+    return (f'; {KEY_REACHES_SLOT_STATEMENT}' if operands_reach_slot(degrees, positions)
+            else '')
 
 
 @register_pullback_rule(ops.Linear)
@@ -152,22 +180,23 @@ def linear_pullback(target: cat.Broadcasted, slot_position: int,
     if tiled_positions(weight_weave) or len(data_positions) != 1:
         raise NoPullbackRule(
             'Linear whose weight is broadcast or which reads several data operands')
-    require_constant_keys(degrees, data_positions, 'Linear')
+    reaches = operands_reach_slot(degrees, data_positions)
     if slot_position == 1:
         bias_positions = target_positions(target.input_weaves[1])
         return KeyOrthogonality(
             key_position=data_positions[0], implication=solution_program.Implication.SUFFICIENT,
-            statement=('the bias adds the same change to every row of the result, so '
-                       'its key is one at every row; ' + KEY_ORTHOGONAL_STATEMENT),
+            statement=('the bias adds the same change to every row of the result, so its '
+                       'key is one at every row; ' + KEY_ORTHOGONAL_STATEMENT
+                       + induction_clause(degrees, data_positions)),
             key_positions=(), slot_key_positions=(), slot_free_positions=bias_positions,
-            key_is_unit=True)
+            key_is_unit=True, key_reaches_slot=reaches)
     contracted = len(target_positions(target.input_weaves[data_positions[0]]))
     weight_positions = target_positions(weight_weave)
     return KeyOrthogonality(
         key_position=data_positions[0], implication=solution_program.Implication.SUFFICIENT,
-        statement=KEY_ORTHOGONAL_STATEMENT, key_positions=data_positions,
-        slot_key_positions=weight_positions[:contracted],
-        slot_free_positions=weight_positions[contracted:])
+        statement=KEY_ORTHOGONAL_STATEMENT + induction_clause(degrees, data_positions),
+        key_positions=data_positions, slot_key_positions=weight_positions[:contracted],
+        slot_free_positions=weight_positions[contracted:], key_reaches_slot=reaches)
 
 
 @register_pullback_rule(ops.Einops)
@@ -182,7 +211,7 @@ def contraction_pullback(target: cat.Broadcasted, slot_position: int,
                           if position != slot_position)
     if not key_positions:
         raise NoPullbackRule('a contraction of the slot with itself alone')
-    require_constant_keys(degrees, key_positions, 'Einops')
+    reaches = operands_reach_slot(degrees, key_positions)
     slot_weave = target.input_weaves[slot_position]
     try:
         slot_mapping = tuple(tutil.get_mapping(target.reindexings[slot_position]))
@@ -199,10 +228,11 @@ def contraction_pullback(target: cat.Broadcasted, slot_position: int,
         raise NoPullbackRule('Einops reads one degree position at two positions of the slot')
     return KeyOrthogonality(
         key_position=key_positions[0], implication=solution_program.Implication.SUFFICIENT,
-        statement=KEY_ORTHOGONAL_STATEMENT, key_positions=key_positions,
+        statement=KEY_ORTHOGONAL_STATEMENT + induction_clause(degrees, key_positions),
+        key_positions=key_positions,
         slot_key_positions=tuple(position for position in range(len(slot_weave._shape))
                                  if position not in free),
-        slot_free_positions=free)
+        slot_free_positions=free, key_reaches_slot=reaches)
 
 
 @register_pullback_rule(ops.AdditionOp)
@@ -212,7 +242,7 @@ def addition_pullback(target: cat.Broadcasted, slot_position: int,
     result, as a bias does, so its key is one at every row.'''
     others = tuple(position for position in range(len(target.input_weaves))
                    if position != slot_position)
-    require_constant_keys(degrees, others, 'AdditionOp')
+    reaches = operands_reach_slot(degrees, others)
     slot_weave = target.input_weaves[slot_position]
     if target_positions(slot_weave):
         raise NoPullbackRule('AdditionOp with a target position on the slot')
@@ -225,7 +255,8 @@ def addition_pullback(target: cat.Broadcasted, slot_position: int,
     return KeyOrthogonality(
         key_position=others[0] if others else slot_position,
         implication=solution_program.Implication.SUFFICIENT,
-        statement='the sum adds the slot to every row, so its key is one at every row; '
-                  + KEY_ORTHOGONAL_STATEMENT,
+        statement=('the sum adds the slot to every row, so its key is one at every row; '
+                   + KEY_ORTHOGONAL_STATEMENT + induction_clause(degrees, others)),
         key_positions=(), slot_key_positions=(),
-        slot_free_positions=tiled_positions(slot_weave), key_is_unit=True)
+        slot_free_positions=tiled_positions(slot_weave), key_is_unit=True,
+        key_reaches_slot=reaches)

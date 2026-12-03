@@ -181,6 +181,8 @@ def check_local_guarantee_reported() -> dict[str, bool]:
 
 
 def check_dual_step_equals_primal_step() -> dict[str, bool]:
+    '''The dual step of the compiler, taken on the evaluated expression, against the
+    primal step of experiment 8, taken on the model compiled by `torch_compile`.'''
     setting = feed_forward_setting()
     preservation = inverse_problem.PreservationOnSamples(
         inputs=(setting.protected_in_subspace,))
@@ -188,23 +190,25 @@ def check_dual_step_equals_primal_step() -> dict[str, bool]:
     state = compiler_passes.run_passes(
         feed_forward_problem(frozenset({'W1', 'W2'}), (requirement,), (preservation,),
                              setting.weights), compiler_passes.ALL_PASSES[:5])
-    weights = compiler_passes.ordered_weights(state.compiled, setting.weights)
-    problem = factored_slot_step.factored_slot_problem(
-        state.compiled, 'W1', factored_slot_step.every_entry(requirement),
-        compiler_passes.protected_keys(state, 'W1', weights), weights)
-    coefficients = torch.zeros(problem.edit_keys.shape[0], SIZES['f'], dtype=torch.float64)
-    dual_step = problem.projected_edit_keys.T @ factored_slot_step.gauss_newton_coefficients(
-        factored_slot_step.watched_jacobian(state.compiled, problem, weights, coefficients),
+    problem = compiler_passes.general_problem(state, 'W1', setting.weights)
+    coefficients = problem.zero_coefficients()
+    dual_step = problem.slot_change(factored_slot_step.gauss_newton_coefficients(
+        factored_slot_step.general_watched_jacobian(state.model, problem, setting.weights,
+                                                    coefficients),
         problem.key_gram(),
-        factored_slot_step.watched_residual(state.compiled, problem, weights, coefficients),
-        solver_execution.GAUSS_NEWTON_DAMPING)
+        factored_slot_step.general_watched_residual(state.model, problem, setting.weights,
+                                                    coefficients),
+        solver_execution.GAUSS_NEWTON_DAMPING))
+    compiled = solver_plan.compile_parametrised_model(solver_tasks.feed_forward_network(),
+                                                      SIZES)
+    weights = {name: setting.weights[name] for name in compiled.slot_names()}
     request = solver_plan.EditRequest(edit_inputs=requirement.inputs,
                                       edit_targets=requirement.targets,
                                       protected_inputs=preservation.inputs)
     primal_step = solver_execution.gauss_newton_direction(
-        solver_plan.edit_jacobian(state.compiled, 'W1', request, weights),
-        solver_plan.free_input_basis(state.compiled, 'W1', preservation.inputs, weights),
-        solver_plan.edit_residual(state.compiled, request, weights))
+        solver_plan.edit_jacobian(compiled, 'W1', request, weights),
+        solver_plan.free_input_basis(compiled, 'W1', preservation.inputs, weights),
+        solver_plan.edit_residual(compiled, request, weights))
     difference = float((dual_step.reshape(-1) - primal_step).norm() / primal_step.norm())
     return report('factored dual step equals the experiment-8 primal step',
                   difference < STEP_AGREEMENT, f'relative difference {difference:.1e}')

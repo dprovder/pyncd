@@ -22,9 +22,18 @@ solver within the memory budget, with every estimate it compared.
   network with a condition number near 6e3 it needed twice that, so the estimate
   takes four times the watched count.
 
-The condition number of the projected edit key Gram matrix is computed from the keys
-alone. It bounds the conditioning contributed by the slot's own factor, and a value
-above `ILL_CONDITIONED_KEY_GRAM` is reported as a limit of the step.
+The condition number of the projected edit key Gram matrix `Ũ Ũᵀ` is computed from
+the keys alone, over the span that the step uses. The step changes the slot by
+`Ũᵀ G`, so a direction in which `Ũ` has no singular value carries no change and
+does not enter the solve. A row of the edit keys that lies in the protected span is
+zero after projection by construction, and on GPT-2 most rows were of that kind. The
+condition over every singular value was then 1e33 for a well-posed problem.
+`key_gram_condition_on_used_span` therefore takes the singular values of `Ũ` above
+`USED_SINGULAR_VALUE_RELATIVE_TOLERANCE` times the largest singular value of the
+unprojected edit keys, which is the cut by which the closed form of
+`solver_execution.projected_least_norm_solution` drops a direction. It bounds the
+conditioning contributed by the slot's own factor, and a value above
+`ILL_CONDITIONED_KEY_GRAM` is reported as a limit of the step.
 
 The note is `obsidian/06-practice/research/Compositional Inverse Compiler.md`.
 '''
@@ -34,9 +43,12 @@ from enum import Enum
 
 import torch
 
+import weight_space.algebra.solver_plan as solver_plan
+
 BYTES_PER_ENTRY = 8
 DEFAULT_MEMORY_BUDGET_BYTES = 2 * 1024 ** 3
 ILL_CONDITIONED_KEY_GRAM = 1e10
+USED_SINGULAR_VALUE_RELATIVE_TOLERANCE = solver_plan.FEASIBILITY_RELATIVE_TOLERANCE
 
 
 class SlotSolver(Enum):
@@ -48,8 +60,8 @@ class SlotSolver(Enum):
 @dataclass(frozen=True)
 class SolverSizing:
     '''The sizes a cost rule reads. `model_pass_seconds` is the measured time of one
-    forward pass at one input, and `key_gram_condition` the condition number of the
-    projected edit key Gram matrix.'''
+    forward pass at one input, and `key_gram_condition_on_used_span` the condition
+    number of the projected edit key Gram matrix over the span the step uses.'''
     watched_count: int
     edit_rows: int
     passed_size: int
@@ -57,7 +69,7 @@ class SolverSizing:
     input_count: int
     reader_writes_output: bool
     model_pass_seconds: float
-    key_gram_condition: float
+    key_gram_condition_on_used_span: float
     memory_budget_bytes: int = DEFAULT_MEMORY_BUDGET_BYTES
 
 
@@ -138,10 +150,10 @@ def dual_conjugate_gradient_cost(sizing: SolverSizing) -> SolverCostEstimate:
 class SolverChoice:
     chosen: SolverCostEstimate | None
     compared: tuple[SolverCostEstimate, ...]
-    key_gram_condition: float
+    key_gram_condition_on_used_span: float
 
     def is_ill_conditioned(self) -> bool:
-        return self.key_gram_condition > ILL_CONDITIONED_KEY_GRAM
+        return self.key_gram_condition_on_used_span > ILL_CONDITIONED_KEY_GRAM
 
 
 def select_slot_solver(sizing: SolverSizing) -> SolverChoice:
@@ -149,11 +161,25 @@ def select_slot_solver(sizing: SolverSizing) -> SolverChoice:
     usable = [estimate for estimate in compared
               if estimate.is_usable(sizing.memory_budget_bytes)]
     return SolverChoice(chosen=min(usable, key=lambda estimate: estimate.seconds, default=None),
-                        compared=compared, key_gram_condition=sizing.key_gram_condition)
+                        compared=compared,
+                        key_gram_condition_on_used_span=sizing.key_gram_condition_on_used_span)
 
 
-def key_gram_condition(projected_edit_keys: torch.Tensor) -> float:
+def used_singular_values(projected_edit_keys: torch.Tensor,
+                         edit_keys: torch.Tensor) -> torch.Tensor:
+    '''The singular values of the projected edit keys that the step uses: those above
+    `USED_SINGULAR_VALUE_RELATIVE_TOLERANCE` times the largest singular value of the
+    edit keys before projection.'''
     values = torch.linalg.svdvals(projected_edit_keys)
+    scale = float(torch.linalg.svdvals(edit_keys).max()) if edit_keys.numel() else 0.0
+    return values[values > USED_SINGULAR_VALUE_RELATIVE_TOLERANCE * scale]
+
+
+def key_gram_condition_on_used_span(projected_edit_keys: torch.Tensor,
+                                    edit_keys: torch.Tensor) -> float:
+    '''The squared ratio of the largest to the smallest used singular value, and
+    infinity when no singular value is used, so that the step has no direction.'''
+    values = used_singular_values(projected_edit_keys, edit_keys)
     if values.numel() == 0 or float(values.max()) == 0.0:
         return float('inf')
-    return float(values.max() / values.min()) ** 2 if float(values.min()) > 0 else float('inf')
+    return float(values.max() / values.min()) ** 2

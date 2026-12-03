@@ -36,8 +36,8 @@ import data_structure.Operators as ops  # noqa: E402
 import weight_space.algebra.solver_plan as solver_plan  # noqa: E402
 import weight_space.algebra.solver_tasks as solver_tasks  # noqa: E402
 import weight_space.algebra.symmetry_derivation as symmetry_derivation  # noqa: E402
+import weight_space.inverse_compiler.algebra.expression_evaluation as expression_evaluation  # noqa: E402
 import weight_space.inverse_compiler.algebra.multi_slot_synthesis as multi_slot_synthesis  # noqa: E402
-import weight_space.inverse_compiler.algebra.problem_classification as problem_classification  # noqa: E402
 import weight_space.inverse_compiler.algebra.specification_programs as specification_programs  # noqa: E402
 import weight_space.inverse_compiler.data_structure.inverse_problem as inverse_problem  # noqa: E402
 import weight_space.inverse_compiler.data_structure.output_constraint_rows as output_constraint_rows  # noqa: E402
@@ -106,8 +106,12 @@ class ModelSetting:
 
     def output(self, rows: torch.Tensor, weights: inverse_problem.SlotWeights) -> torch.Tensor:
         with torch.no_grad():
-            return self.compiled.output_at((rows,), compiler_passes.ordered_weights(
-                self.compiled, weights))
+            return self.compiled.output_at((rows,), self.compiled_weights(weights))
+
+    def compiled_weights(self, weights: inverse_problem.SlotWeights
+                         ) -> inverse_problem.SlotWeights:
+        '''`weights` in the order the model compiled by `torch_compile` takes them.'''
+        return {name: weights[name] for name in self.compiled.slot_names()}
 
     def rows(self, count: int, generator: torch.Generator) -> torch.Tensor:
         return torch.randn(count, self.sizes['m'], dtype=torch.float64, generator=generator)
@@ -322,8 +326,7 @@ def check_margin_removes_whole_vocabulary_cost() -> dict[str, bool]:
         evidence = ''
         if kind is not Kind.EXACT_OUTPUT_EQUALITY:
             solved = compiler_passes.solved_rows(
-                state, compiler_passes.ordered_weights(state.compiled,
-                                                       vocabulary.setting.weights),
+                state, vocabulary.setting.weights,
                 compiler_passes.protection_strategy_of(state))
             evidence = (f', active rows {solved.solve.active_counts}, working '
                         f'{solved.solve.working_rows} of {solved.solve.total_rows}')
@@ -557,7 +560,7 @@ def check_balanced_gauge() -> dict[str, bool]:
                                    objective)[0] - reference).abs().max())
             for hidden_map in (scaling, permutation))
     generators = symmetry_derivation.derive_symmetries(
-        problem_classification.parametrised_graph(setting.model).graph)
+        expression_evaluation.evaluated_model(setting.model, setting.sizes).graph)
     fix = multi_slot_synthesis.balanced_gauge(setting.weights, generators)
     by_hand_scale = (setting.weights['W2'].pow(2).sum(dim=1)
                      / setting.weights['W1'].pow(2).sum(dim=0)).pow(0.25)
@@ -584,9 +587,10 @@ def check_symmetry_directions_quotiented() -> dict[str, bool]:
     setting = model_setting(solver_tasks.feed_forward_network(), FEED_FORWARD_SIZES, 17)
     generator = torch.Generator().manual_seed(18)
     points = ((setting.rows(6, generator),),)
-    weights = compiler_passes.ordered_weights(setting.compiled, setting.weights)
-    jacobian = torch.cat([specification_programs.dense_jacobian(
-        setting.compiled, slot, points, weights) for slot in ('W1', 'W2')], dim=1)
+    weights = setting.compiled_weights(setting.weights)
+    jacobian = torch.cat([torch.autograd.functional.jacobian(
+        lambda varied, slot=slot: setting.compiled.outputs_at(points, weights | {slot: varied}),
+        weights[slot]).reshape(-1, weights[slot].numel()) for slot in ('W1', 'W2')], dim=1)
     residual = torch.randn(jacobian.shape[0], dtype=torch.float64, generator=generator)
     step = jacobian.T @ torch.linalg.lstsq(jacobian @ jacobian.T, residual).solution
     worst_output_change, worst_component = 0.0, 0.0

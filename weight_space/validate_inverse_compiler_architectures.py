@@ -1,15 +1,17 @@
 # Claude Opus 5.5, effort 10.
-'''Checking the architecture-independent passes of the inverse compiler on small
-random models of nine architectures, with no solver written for any of them.
+'''Checking the inverse compiler on small random models of ten architectures, with
+no solver written for any of them.
 
-Each case prints one line. A solvable problem takes its target from a teacher whose
-changed slot differs from the weights by a change orthogonal to every protected key
-of that slot, so a solution keeping every protected output exactly is known to
-exist. A refused problem is checked against the claim its refusal makes. A refusal
-that proves infeasibility is checked by the rank of the keys. A refusal that makes
-no claim, for a slot that reaches its own key, is checked by measuring a change
-orthogonal to the keys of the present weights, which keeps the outputs, so that
-refusal is recorded as conservative.
+Every problem goes through `compiler_passes.compile_inverse_problem`, the one entry
+point of the compiler, and each case prints one line. A solvable problem takes its
+target from a teacher whose changed slot differs from the weights by a change
+orthogonal to every protected key of that slot, read at every read of the slot by
+the unedited model, so a solution keeping every protected output exactly is known
+to exist. That holds for a slot whose key depends on the slot as well, by the
+induction over the reads stated in
+`weight_space/inverse_compiler/registries/preservation_pullback.py`. A refused
+problem is checked against the claim its refusal makes. A refusal that proves
+infeasibility is checked by the rank of the keys.
 
 The folder of this file is taken off the import path, because its `algebra`
 folder would otherwise hide the package's top-level `algebra`.
@@ -29,6 +31,7 @@ from dataclasses import dataclass, replace  # noqa: E402
 import torch  # noqa: E402
 
 import graphs.processing.Hypergraph2Morphism as h2m  # noqa: E402
+import weight_space.algebra.solver_plan as solver_plan  # noqa: E402
 import weight_space.inverse_compiler.algebra.architecture_expressions as architecture_expressions  # noqa: E402
 import weight_space.inverse_compiler.algebra.expression_evaluation as expression_evaluation  # noqa: E402
 import weight_space.inverse_compiler.algebra.factored_slot_step as factored_slot_step  # noqa: E402
@@ -37,11 +40,12 @@ import weight_space.inverse_compiler.algebra.slot_reading as slot_reading  # noq
 import weight_space.inverse_compiler.algebra.solver_selection as solver_selection  # noqa: E402
 import weight_space.inverse_compiler.data_structure.inverse_problem as inverse_problem  # noqa: E402
 import weight_space.inverse_compiler.data_structure.solution_program as solution_program  # noqa: E402
-import weight_space.inverse_compiler.processing.architecture_independent_passes as passes  # noqa: E402
+import weight_space.inverse_compiler.processing.compiler_passes as compiler_passes  # noqa: E402
 
 TEACHER_CHANGE_NORM = 0.05
 PROTECTED_COUNT = 3
 EXPOSED_DRIFT = 1e-10
+SMALL_CONDITION = 1e4
 ProblemClass = problem_classification.ProblemClass
 Implication = solution_program.Implication
 
@@ -144,7 +148,7 @@ def solved_case(label: str, setting: RandomSetting, decision_slots: frozenset[st
     '''`protected_count` is kept small enough for a model reading the slot once per
     token, so that the protected keys leave the key space a direction to change in.'''
     start = time.perf_counter()
-    state = passes.run_general_passes(
+    state = compiler_passes.compile_inverse_problem(
         teacher_problem(setting, decision_slots, teacher_slot, protected_count))
     elapsed = time.perf_counter() - start
     program, verification = state.result, state.verification
@@ -163,45 +167,29 @@ def solved_case(label: str, setting: RandomSetting, decision_slots: frozenset[st
 def change_orthogonal_to_present_keys(setting: RandomSetting, slot: str,
                                       protected: tuple[inverse_problem.ModelInputs, ...]
                                       ) -> torch.Tensor:
-    '''A change of `slot` orthogonal to the key read by every reader of the slot, in
-    every iteration, at the protected inputs with the present weights.'''
-    reading = isolated_reading(setting, slot)
-    watched = {reader.leaf.wraps: expression_evaluation.OperationWatch()
-               for reader in reading.readers}
-    for model_inputs in protected:
-        with torch.no_grad():
-            setting.model.run(model_inputs, setting.weights, watched)
-    key_size = setting.weights[slot].shape[0]
-    keys = torch.cat([reads[1 + int(target.operator.bias)].reshape(-1, key_size)
-                      for target, watch in watched.items() for reads in watch.reads])
-    basis = factored_slot_step.orthonormal_protected_basis(keys, key_size)
-    random = torch.randn(setting.weights[slot].shape, dtype=torch.float64,
-                         generator=torch.Generator().manual_seed(5))
-    change = random - basis @ (basis.T @ random)
-    return change * TEACHER_CHANGE_NORM / change.norm()
+    '''A random change of `slot` orthogonal to the key read by every reader of the
+    slot, in every iteration, at the protected inputs with the present weights.'''
+    return teacher_change(setting, slot, protected, torch.Generator().manual_seed(5))
 
 
-def refused_without_claim(label: str, setting: RandomSetting, slot: str,
-                          protected_count: int = PROTECTED_COUNT) -> dict[str, bool]:
-    '''The slot is read at a key it reaches, and the compiler refuses with no claim.
-    A change orthogonal to every key computed with the present weights keeps each
-    key in turn, by induction over the order of the reads, so it keeps the protected
-    outputs as well. The refusal is therefore conservative, and the check measures
-    the drift of that change to record the fact.'''
-    problem = teacher_problem(setting, frozenset({slot}), slot, protected_count,
-                              change_of_teacher=random_change)
-    state = passes.run_general_passes(problem)
-    protected = problem.specification.preservations[0].inputs
+def kept_by_change_orthogonal_to_present_keys(label: str, setting: RandomSetting,
+                                              slot: str) -> dict[str, bool]:
+    '''The induction over the reads, measured: a random change orthogonal to every
+    key computed with the present weights keeps the protected outputs, although a
+    key of the slot depends on it.'''
+    protected = (setting.draw_input(torch.Generator().manual_seed(9)),)
     change = change_orthogonal_to_present_keys(setting, slot, protected)
-    changed = setting.weights | {slot: setting.weights[slot] + change}
-    drift = passes.largest_change(setting.model, protected, setting.weights, changed)
-    result = state.result
-    holds = (isinstance(result, solution_program.Refusal)
-             and result.ground is solution_program.RefusalGround.NO_ISOLATED_DECISION_SLOT
-             and result.implication is None and not result.proves_infeasibility()
-             and drift < EXPOSED_DRIFT)
-    return report(label, holds, f'{result.ground.name}, implication {result.implication}; '
-                                f'a change orthogonal to the present keys drifts {drift:.1e}')
+    drift = compiler_passes.largest_change(setting.model, protected, setting.weights,
+                                           setting.weights | {slot: setting.weights[slot]
+                                                              + change})
+    reading = isolated_reading(setting, slot)
+    return report(label, reading.key_reaches_slot() and drift < EXPOSED_DRIFT,
+                  f'key reaches the slot {reading.key_reaches_slot()}; drift {drift:.1e} '
+                  f'for a change of norm {float(change.norm()):.2f}')
+
+
+def condition_of_choice(state: compiler_passes.CompilationState, slot: str) -> float:
+    return dict(state.solver_choices)[slot].key_gram_condition_on_used_span
 
 
 def check_feed_forward() -> dict[str, bool]:
@@ -213,7 +201,7 @@ def check_feed_forward() -> dict[str, bool]:
 def check_feed_forward_proof() -> dict[str, bool]:
     setting = random_setting(architecture_expressions.feed_forward_network())
     problem = teacher_problem(setting, frozenset({'W2'}), 'W1', protected_count=40)
-    state = passes.run_general_passes(problem)
+    state = compiler_passes.compile_inverse_problem(problem)
     result = state.result
     entry = state.feasibility_of('W2')
     holds = (isinstance(result, solution_program.Refusal) and result.proves_infeasibility()
@@ -231,7 +219,7 @@ def check_residual() -> dict[str, bool]:
 
 def check_residual_bias_proof() -> dict[str, bool]:
     setting = random_setting(architecture_expressions.residual_network())
-    state = passes.run_general_passes(teacher_problem(setting, frozenset({'b5'}), 'W1'))
+    state = compiler_passes.compile_inverse_problem(teacher_problem(setting, frozenset({'b5'}), 'W1'))
     result = state.result
     holds = (isinstance(result, solution_program.Refusal) and result.proves_infeasibility()
              and state.slot_analyses[0].pullback.key_is_unit)
@@ -275,8 +263,11 @@ def check_recurrent_network() -> dict[str, bool]:
             | report('recurrent network Win is read inside one loop',
                      reading.is_in_loop() and reading.is_isolated(),
                      f'{len(reading.readers)} reader in {reading.readers[0].enclosing_loops} loop')
-            | refused_without_claim('recurrent network Wrec, key reached through the state',
-                                    setting, 'Wrec', protected_count=1))
+            | solved_case('recurrent network Wrec, key reached through the state', setting,
+                          frozenset({'Wrec'}), 'Wrec', ProblemClass.STAGED_KEY_ORTHOGONAL,
+                          protected_count=1)
+            | kept_by_change_orthogonal_to_present_keys(
+                'recurrent network Wrec: orthogonal change keeps outputs', setting, 'Wrec'))
 
 
 def check_tied_weights() -> dict[str, bool]:
@@ -284,24 +275,55 @@ def check_tied_weights() -> dict[str, bool]:
     composed = random_setting(architecture_expressions.self_composed_network())
     return (solved_case('tied network T, two readers at one key', tied,
                         frozenset({'WT'}), 'WT', ProblemClass.STAGED_KEY_ORTHOGONAL)
-            | refused_without_claim('self-composed T, second read at a key T reaches',
-                                    composed, 'WT', protected_count=1))
+            | solved_case('self-composed T, second read at a key T reaches', composed,
+                          frozenset({'WT'}), 'WT', ProblemClass.STAGED_KEY_ORTHOGONAL,
+                          protected_count=1)
+            | kept_by_change_orthogonal_to_present_keys(
+                'self-composed T: orthogonal change keeps outputs', composed, 'WT'))
+
+
+def least_squares_miss(setting: RandomSetting, problem: inverse_problem.InverseProblem,
+                       slot: str) -> float:
+    '''The relative residual of the least-squares change of `slot` for the edit
+    targets and the protected outputs stacked, from the dense Jacobian of the
+    evaluated expression. For outputs affine in the slot it is zero exactly when
+    some change meets every row.'''
+    requirement = problem.specification.requirements[0]
+    protected = problem.specification.preservations[0].inputs
+    points = (*requirement.inputs, *protected)
+
+    def outputs(varied: torch.Tensor) -> torch.Tensor:
+        return setting.model.outputs_at(points, setting.weights | {slot: varied})
+    jacobian = torch.autograd.functional.jacobian(outputs, setting.weights[slot])
+    jacobian = jacobian.reshape(jacobian.shape[0], -1)
+    with torch.no_grad():
+        current = outputs(setting.weights[slot])
+    wanted = torch.cat([*(target.reshape(-1) for target in requirement.targets),
+                        current[sum(target.numel() for target in requirement.targets):]])
+    required = wanted - current
+    solution = torch.linalg.lstsq(jacobian, required.unsqueeze(1)).solution
+    return float((jacobian @ solution - required.unsqueeze(1)).norm() / required.norm())
 
 
 def check_transformer_block() -> dict[str, bool]:
+    '''The output is affine in the final gain, so the rows on the outputs decide the
+    problem and their refusal is a proof, which a least-squares solve confirms.'''
     setting = random_setting(architecture_expressions.small_transformer_block())
     gain = '\\gamma^{lnf}'
-    state = passes.run_general_passes(teacher_problem(setting, frozenset({gain}), 'Wcfc'))
+    problem = teacher_problem(setting, frozenset({gain}), 'Wcfc')
+    state = compiler_passes.compile_inverse_problem(problem)
     result = state.result
+    miss = least_squares_miss(setting, problem, gain)
     gain_holds = (isinstance(result, solution_program.Refusal)
-                  and not result.proves_infeasibility()
-                  and state.reading_of(gain).is_isolated())
+                  and result.ground is solution_program.RefusalGround.OUTPUT_ROWS_INFEASIBLE
+                  and result.proves_infeasibility() and miss > 1e-6)
     return (solved_case('transformer block c_proj^{mlp}, biased, through ln_f', setting,
                         frozenset({'Wcproj^{mlp}'}), 'Wcproj^{mlp}',
                         ProblemClass.STAGED_KEY_ORTHOGONAL, protected_count=1)
-            | report('transformer final gain: refused, no proof', gain_holds,
-                     f'{result.ground.name}, implication {result.implication}; the gain is a '
-                     f'diagonal of an Einops, so its restriction is sufficient only'))
+            | report('transformer final gain, affine in the output: a proof', gain_holds,
+                     f'{state.classification.problem_class.name}, {result.ground.name}, '
+                     f'implication {result.implication}; least-squares relative miss '
+                     f'{miss:.2e}'))
 
 
 def check_unseen_composition() -> dict[str, bool]:
@@ -315,23 +337,122 @@ def check_unseen_composition() -> dict[str, bool]:
                           ProblemClass.STAGED_KEY_ORTHOGONAL, protected_count=1))
 
 
+def check_biased_linear() -> dict[str, bool]:
+    '''The weight and the bias of a biased read-out. The step of phase 1 read a slot
+    through `find_slot_site`, which takes an unbiased `Linear` alone.'''
+    setting = random_setting(architecture_expressions.residual_network())
+    return (solved_case('residual W5, weight of a biased read-out, closed form', setting,
+                        frozenset({'W5'}), 'W5', ProblemClass.LINEAR_LEAST_NORM)
+            | solved_case('residual {W5, b5}, weight and bias by output rows', setting,
+                          frozenset({'W5', 'b5'}), 'W5', ProblemClass.LINEAR_LEAST_NORM))
+
+
+def check_einops_slot() -> dict[str, bool]:
+    setting = random_setting(architecture_expressions.contracted_parameter_network())
+    reading = isolated_reading(setting, 'P')
+    operators = {type(reader.leaf.wraps.operator).__name__ for reader in reading.readers}
+    return (report('parameter P is read by an Einops alone', operators == {'Einops'},
+                   f'readers {sorted(operators)}')
+            | solved_case('contracted parameter P, an Einops slot', setting,
+                          frozenset({'P'}), 'P', ProblemClass.STAGED_KEY_ORTHOGONAL))
+
+
+def check_spanning_keys_refusals() -> dict[str, bool]:
+    '''Three protected sequences give the Elman network more key rows than the
+    hidden width, so the protected keys of `Wrec` and of `Wout` span their key
+    spaces and only the zero change of either is key-orthogonal. The read-out
+    `Wout` writes the output, where key orthogonality is equivalent to keeping the
+    protected outputs, so its refusal is a proof. The keys of `Wrec` depend on it,
+    where key orthogonality is sufficient only, so its refusal makes no claim.'''
+    setting = random_setting(architecture_expressions.recurrent_network())
+    results = {}
+    for slot, proves in (('Wout', True), ('Wrec', False)):
+        state = compiler_passes.compile_inverse_problem(teacher_problem(
+            setting, frozenset({slot}), slot, protected_count=PROTECTED_COUNT,
+            change_of_teacher=random_change))
+        result = state.result
+        entry = state.feasibility_of(slot)
+        holds = (isinstance(result, solution_program.Refusal)
+                 and result.ground is solution_program.RefusalGround.EDIT_KEYS_IN_PROTECTED_SPAN
+                 and result.proves_infeasibility() is proves
+                 and entry.report.protected_key_rank == entry.report.key_size)
+        results |= report(f'recurrent {slot}, protected keys spanning: '
+                          f'{"a proof" if proves else "no proof"}', holds,
+                          f'{result.ground.name}, implication {result.implication}; protected '
+                          f'key rank {entry.report.protected_key_rank} of '
+                          f'{entry.report.key_size}')
+    return results
+
+
+def check_key_gram_condition() -> dict[str, bool]:
+    '''The condition over the used span against the condition over every singular
+    value. Edit keys holding zero rows, and rows in the protected span that leave
+    rounding error after projection, as on GPT-2, keep a small condition. Two used
+    directions whose singular values differ by a factor of 10^5.5 are flagged.'''
+    generator = torch.Generator().manual_seed(11)
+    key_size = 10
+    protected = torch.randn(4, key_size, dtype=torch.float64, generator=generator)
+    basis = factored_slot_step.orthonormal_protected_basis(protected, key_size)
+    edit_keys = torch.cat([
+        torch.randn(3, 4, dtype=torch.float64, generator=generator) @ protected,
+        torch.zeros(2, key_size, dtype=torch.float64),
+        torch.randn(3, key_size, dtype=torch.float64, generator=generator)])
+    projected = factored_slot_step.projected_off_basis(edit_keys, basis)
+    every_value = torch.linalg.svdvals(projected)
+    over_every_value = float(every_value.max() / every_value.min()) ** 2
+    well_posed = solver_selection.key_gram_condition_on_used_span(projected, edit_keys)
+    directions = torch.linalg.qr(torch.randn(key_size, 2, dtype=torch.float64,
+                                             generator=generator)).Q.T
+    ill_keys = torch.diag(torch.tensor([1.0, 10 ** -5.5], dtype=torch.float64)) @ directions
+    ill_posed = solver_selection.key_gram_condition_on_used_span(ill_keys, ill_keys)
+    unit_holds = (over_every_value > solver_selection.ILL_CONDITIONED_KEY_GRAM
+                  and well_posed < SMALL_CONDITION
+                  and ill_posed > solver_selection.ILL_CONDITIONED_KEY_GRAM)
+    setting = random_setting(architecture_expressions.recurrent_network())
+    state = compiler_passes.compile_inverse_problem(teacher_problem(
+        setting, frozenset({'Wrec'}), 'Wrec', protected_count=1))
+    elman = condition_of_choice(state, 'Wrec')
+    slot_problem = compiler_passes.general_problem(state, 'Wrec', setting.weights)
+    zero_rows = int((slot_problem.projected_edit_keys.abs().sum(dim=1) == 0).sum())
+    return (report('key Gram condition over the used span', unit_holds,
+                   f'zero and in-span rows: {well_posed:.1e} against {over_every_value:.1e} '
+                   f'over every value; ratio 10^5.5: {ill_posed:.1e}, flagged')
+            | report('recurrent Wrec: exact zero keys leave the condition small',
+                     zero_rows > 0 and elman < SMALL_CONDITION,
+                     f'{zero_rows} edit key row of zeros, the state before the first token; '
+                     f'condition {elman:.1e}'))
+
+
 def check_probability_refused() -> dict[str, bool]:
+    '''The output is affine in the read-out `WO`, so the program of rows takes the
+    probability bound, whose cutting planes are necessary for it, and an
+    infeasible working set is a proof. When the protected keys span the key space
+    only the zero change keeps the protected outputs, and the bound failing at the
+    zero change confirms the proof by hand.'''
     setting = random_setting(architecture_expressions.linear_attention())
     base = teacher_problem(setting, frozenset({'WO'}), 'WO')
+    edit_inputs = base.specification.requirements[0].inputs
     problem = inverse_problem.InverseProblem(
         model=base.model, decision_slots=base.decision_slots,
         specification=inverse_problem.Specification(
             requirements=(inverse_problem.ProbabilityBound(
-                inputs=base.specification.requirements[0].inputs, entries=(0,),
-                lowest_probability=0.9),),
+                inputs=edit_inputs, entries=(0,), lowest_probability=0.9),),
             preservations=base.specification.preservations),
         sizes=base.sizes, weights=base.weights)
-    result = passes.run_general_passes(problem).result
+    state = compiler_passes.compile_inverse_problem(problem)
+    result = state.result
+    with torch.no_grad():
+        present = float(torch.softmax(setting.model.run(edit_inputs[0], setting.weights)
+                                      .reshape(-1), dim=0)[0])
+    keys = compiler_passes.protected_keys(state, 'WO', setting.weights)
+    spans = solver_plan.matrix_rank(keys) == keys.shape[1]
     holds = (isinstance(result, solution_program.Refusal)
-             and result.ground is solution_program.RefusalGround.NO_SOLVER_FOR_PROBLEM_CLASS
-             and not result.proves_infeasibility())
-    return report('linear attention probability bound: refused, no proof', holds,
-                  f'{result.ground.name}, implication {result.implication}')
+             and result.ground is solution_program.RefusalGround.OUTPUT_ROWS_INFEASIBLE
+             and result.proves_infeasibility() and spans and present < 0.9)
+    return report('linear attention WO probability bound: a proof', holds,
+                  f'{state.solver_class.name}, {result.ground.name}, implication '
+                  f'{result.implication}; protected keys span {spans}; probability '
+                  f'{present:.2e} at the zero change')
 
 
 def check_classification_unchanged_by_recycle() -> dict[str, bool]:
@@ -344,8 +465,8 @@ def check_classification_unchanged_by_recycle() -> dict[str, bool]:
         recycled = inverse_problem.InverseProblem(
             model=h2m.recycle(problem.model), decision_slots=problem.decision_slots,
             specification=problem.specification, sizes=problem.sizes, weights=problem.weights)
-        first = passes.classify_general_problem(problem)
-        second = passes.classify_general_problem(recycled)
+        first = compiler_passes.classify_problem(problem)
+        second = compiler_passes.classify_problem(recycled)
         results |= report(f'{setting.architecture.name} classification unchanged by recycle',
                           first == second, first.problem_class.name)
     return results
@@ -354,13 +475,15 @@ def check_classification_unchanged_by_recycle() -> dict[str, bool]:
 def check_solver_selection() -> dict[str, bool]:
     small = solver_selection.SolverSizing(
         watched_count=32, edit_rows=1, passed_size=16, key_size=32, input_count=4,
-        reader_writes_output=False, model_pass_seconds=1e-3, key_gram_condition=10.0)
+        reader_writes_output=False, model_pass_seconds=1e-3,
+        key_gram_condition_on_used_span=10.0)
     large = replace(small, watched_count=200_000, edit_rows=64, passed_size=768,
                     key_size=3072, memory_budget_bytes=2 * 1024 ** 3)
     output = replace(small, reader_writes_output=True)
     chosen = {label: solver_selection.select_slot_solver(sizing).chosen.solver
               for label, sizing in (('small', small), ('large', large), ('output', output))}
-    ill = solver_selection.select_slot_solver(replace(small, key_gram_condition=1e12))
+    ill = solver_selection.select_slot_solver(replace(small,
+                                                      key_gram_condition_on_used_span=1e12))
     holds = (chosen['small'] is solver_selection.SlotSolver.DUAL_DIRECT
              and chosen['large'] is solver_selection.SlotSolver.DUAL_CONJUGATE_GRADIENT
              and chosen['output'] is solver_selection.SlotSolver.CLOSED_FORM_ROWS
@@ -373,8 +496,8 @@ def check_solver_selection() -> dict[str, bool]:
 def check_conjugate_gradient_step() -> dict[str, bool]:
     setting = random_setting(architecture_expressions.softmax_attention())
     problem = teacher_problem(setting, frozenset({'W^{Q}'}), 'W^{Q}', protected_count=1)
-    state = passes.run_general_passes(problem, passes.STRUCTURAL_PASSES)
-    slot_problem = passes.general_problem(state, 'W^{Q}', setting.weights)
+    state = compiler_passes.run_passes(problem, compiler_passes.STRUCTURAL_PASSES)
+    slot_problem = compiler_passes.general_problem(state, 'W^{Q}', setting.weights)
     outcomes = {solver: factored_slot_step.general_gauss_newton_edit(
                     setting.model, slot_problem, setting.weights,
                     factored_slot_step.DualStepSettings(), solver)
@@ -390,11 +513,12 @@ def check_conjugate_gradient_step() -> dict[str, bool]:
 
 
 CHECKS = (check_feed_forward, check_feed_forward_proof, check_residual,
-          check_residual_bias_proof, check_softmax_attention, check_linear_attention,
-          check_convolution, check_recurrent_network, check_tied_weights,
+          check_residual_bias_proof, check_biased_linear, check_einops_slot,
+          check_softmax_attention, check_linear_attention, check_convolution,
+          check_recurrent_network, check_tied_weights, check_spanning_keys_refusals,
           check_transformer_block, check_unseen_composition, check_probability_refused,
           check_classification_unchanged_by_recycle, check_solver_selection,
-          check_conjugate_gradient_step)
+          check_key_gram_condition, check_conjugate_gradient_step)
 
 
 def cases() -> dict[str, bool]:
@@ -405,6 +529,7 @@ def cases() -> dict[str, bool]:
 
 
 if __name__ == '__main__':
+    torch.set_num_threads(1)
     outcome = cases()
     failed = [label for label, holds in outcome.items() if not holds]
     print('all ok' if not failed else f'{len(failed)} failed')

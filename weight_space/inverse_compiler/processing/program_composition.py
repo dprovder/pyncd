@@ -18,7 +18,6 @@ from enum import Enum
 import torch
 
 import weight_space.algebra.solver_execution as solver_execution
-import weight_space.algebra.solver_plan as solver_plan
 import weight_space.inverse_compiler.algebra.multi_slot_synthesis as multi_slot_synthesis
 import weight_space.inverse_compiler.data_structure.inverse_problem as inverse_problem
 import weight_space.inverse_compiler.processing.compiler_passes as compiler_passes
@@ -65,7 +64,7 @@ def edit_rows(state: compiler_passes.CompilationState, slot_name: str,
               weights: inverse_problem.SlotWeights
               ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     inputs, targets = compiler_passes.edit_inputs_and_targets(state.problem)
-    keys = solver_plan.slot_keys(state.compiled, slot_name, inputs, weights)
+    keys = compiler_passes.slot_keys(state, slot_name, inputs, weights)
     return (keys, solver_execution.target_rows(targets, keys),
             compiler_passes.protected_keys(state, slot_name, weights))
 
@@ -76,7 +75,7 @@ def predicted_interference(first: compiler_passes.CompilationState,
     slot = closed_form_slot(first)
     if slot is None or closed_form_slot(second) != slot:
         return None
-    weights = compiler_passes.ordered_weights(first.compiled, first.problem.weights)
+    weights = first.problem.weights
     return multi_slot_synthesis.sequential_interference(
         weights[slot], *edit_rows(first, slot, weights), *edit_rows(second, slot, weights))
 

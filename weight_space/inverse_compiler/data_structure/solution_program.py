@@ -62,7 +62,7 @@ class SolverKind(Enum):
 class RefusalGround(Enum):
     EDIT_KEYS_IN_PROTECTED_SPAN = 'the edit keys lie in the span of the protected keys'
     DOMAIN_KEYS_SPAN_KEY_SPACE = 'the keys over the protected domain span the key space'
-    NO_ISOLATED_DECISION_SLOT = 'no decision slot is read by one Linear at a constant key'
+    NO_ISOLATED_DECISION_SLOT = 'no decision slot has a pullback rule at every read'
     NO_SOLVER_FOR_PROBLEM_CLASS = 'no solver is registered for the problem class'
     NO_REFORMULATION_RULE = 'no reformulation rule covers a requirement'
     OUTPUT_ROWS_INFEASIBLE = 'no change of the decision slots satisfies the rows on the outputs'
